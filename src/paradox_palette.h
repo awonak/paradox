@@ -4,17 +4,21 @@
 
 namespace paradox_palette {
 
-// Page & Latch Indicator Colors (B1 Page Cycle & B3 VaR/RnD Latch)
+// Page 1 ("who is" tone generator): Deep Turquoise-Cyan (VaR) / Burnt Vermilion (RnD)
 constexpr alchemy::LedPanel::Rgb kPageVarIndicator = {
-    0x98, 0xFF, 0x10}; // Phosphor Lime   ("who is" VaR)
+    0x00, 0x74, 0x98}; // Deep Turquoise-Cyan (Page 1 VaR / B1 / B3 Top / BottomPip)
 constexpr alchemy::LedPanel::Rgb kPageRndIndicator = {
-    0xE8, 0x24, 0x08}; // Crimson Orange  ("who is" RnD)
+    0xE8, 0x16, 0x02}; // Burnt Vermilion (Page 1 RnD / B3 Bottom / BottomPip)
 constexpr alchemy::LedPanel::Rgb kPageReverbIndicator = {
     0x88, 0x20, 0xFF}; // Electric Violet ("here?" Reverb)
 
+// Page 1 Ring Colors
+constexpr alchemy::LedPanel::Rgb kVarColor     = kPageVarIndicator;
+constexpr alchemy::LedPanel::Rgb kRndHalo      = {0xD8, 0x14, 0x02}; // Deep Burnt Vermilion
+constexpr alchemy::LedPanel::Rgb kVoiceScatter = {0xFF, 0x48, 0x08}; // Bright Vermilion-Orange
+constexpr alchemy::LedPanel::Rgb kReseedSpark  = {0xFF, 0xA0, 0x48}; // Warm Amber-Peach
+
 // Button 2 Preset Slot Cycle & Save Overlay Accents
-constexpr alchemy::LedPanel::Rgb kSnapshotIdle  = {0x30, 0x20,
-                                                   0x50}; // Dim Violet
 constexpr alchemy::LedPanel::Rgb kSnapshotFlash = {
     0xFF, 0xD0, 0x40}; // Warm Gold (slot load / segment readout)
 constexpr alchemy::LedPanel::Rgb kPresetSaveHold = {
@@ -22,19 +26,7 @@ constexpr alchemy::LedPanel::Rgb kPresetSaveHold = {
 constexpr alchemy::LedPanel::Rgb kPresetSaveDone = {
     0xFF, 0xFF, 0xE8}; // Bright White-Gold (save commit flash)
 
-// Page 0 ("who is" VaR) Knob Ring Colors
-constexpr alchemy::LedPanel::Rgb kKnobVar = {
-    0x98, 0xFF, 0x10}; // Phosphor Lime / Acid Chartreuse
-constexpr alchemy::LedPanel::Rgb kCometCore = {
-    0xE8, 0xFF, 0xA8}; // White-hot Phosphor comet core
-
-// Page 1 ("who is" RnD) Knob Ring Colors
-constexpr alchemy::LedPanel::Rgb kKnobRnd      = {0xDC, 0x22,
-                                                  0x06}; // Deep Crimson Orange
-constexpr alchemy::LedPanel::Rgb kVoiceScatter = {
-    0xFF, 0x58, 0x10}; // Glowing ember-orange 8-voice cluster highlight
-constexpr alchemy::LedPanel::Rgb kReseedSpark = {
-    0xFF, 0xB8, 0x60}; // Incandescent amber-white re-seed burst
+// Uncaught turning ghost pip
 constexpr alchemy::LedPanel::Rgb kGhostPip = {
     0xB8, 0xB8, 0xCC}; // Dim cool-white uncaught turning ghost pip
 

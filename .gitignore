@@ -1,2 +1,14 @@
 build/
 .DS_Store
+
+# KiCad local state, locks, and backups
+*.kicad_prl
+*.lck
+~*.lck
+_autosave-*
+*-backups/
+*.bak
+*.kicad_pcb-bak
+*.kicad_sch-bak
+fp-info-cache
+

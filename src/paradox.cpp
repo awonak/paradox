@@ -186,6 +186,9 @@ static Page page_var =
     Page(kPageVar)
         .Name("who is (VaR)")
         .Color(paradox_palette::kPageVarIndicator)
+        .Help("Triangle-folded phase offset (0..127) for the 8-voice `who is` "
+              "parameters. Rises from 0 to peak value at noon (64), then "
+              "mirror-folds back down toward 127.")
         .Knobs(p1_a_var, p1_p_var, p1_rm_var, p1_fm_var, p1_m_var, p1_del_var);
 
 static Page page_rnd =
@@ -301,7 +304,7 @@ static VirtualButton host_btn_b3 =
         .Role(VirtualButton::Role::Modal)
         .Action("tap", "Toggle VaR / RnD layer")
         .Action("hold+b2", "Open Settings")
-        .Help("Latches Page 1 (`who is`) between the `VaR` comet layer and "
+        .Help("Latches Page 1 (`who is`) between the `VaR` center layer and "
               "the `RnD` bipolar spread & seed-reroll layer. Inactive on "
               "Page 2 (`here?`).");
 
@@ -353,7 +356,6 @@ constexpr float    kGhostMoveEps  = 0.012f;
 Deadline     reseed_deadline[paradox_dsp::kNumChannels] = {};
 uint32_t     reseed_epoch[paradox_dsp::kNumChannels]    = {};
 GhostTracker ghost_state[kNumPots]                      = {};
-
 const VirtualKnob *const kWhoVarKnobs[paradox_dsp::kNumChannels] = {
     &p1_a_var, &p1_p_var, &p1_rm_var, &p1_fm_var, &p1_m_var, &p1_del_var,
 };
@@ -376,12 +378,12 @@ static void RenderWhoRing(LedPanel &panel, uint8_t pot, const ArcGeometry &geo,
     const uint8_t active_page = pager.ActivePage();
     const bool    is_rnd_page = (active_page == kPageRnd);
 
-    const float var_norm = kWhoVarKnobs[ch]->Norm();
-    const float rnd_norm = kWhoRndKnobs[ch]->Norm();
+    const float var_norm = std::clamp(kWhoVarKnobs[ch]->Norm(), 0.0f, 1.0f);
+    const float rnd_norm = std::clamp(kWhoRndKnobs[ch]->Norm(), 0.0f, 1.0f);
     const float rnd_val  = kWhoRndKnobs[ch]->Value();
 
-    /* Subtle active-layer emphasis while keeping both layers legible. */
-    const float var_gain      = is_rnd_page ? 0.78f : 1.00f;
+    /* Emphasize the RnD arc on the RnD layer while keeping the VaR pip at full
+     * brightness on both layers so it stays clearly legible inside the arc. */
     const float rnd_gain      = is_rnd_page ? 0.78f : 0.42f;
     const float scatter_gain  = is_rnd_page ? 0.45f : 0.30f;
     const float shimmer_depth = (is_rnd_page ? 0.42f : 0.30f) * rnd_norm;
@@ -390,39 +392,37 @@ static void RenderWhoRing(LedPanel &panel, uint8_t pot, const ArcGeometry &geo,
     f.Begin(geo);
 
     const uint8_t n         = f.NumLeds();
-    const float   period    = static_cast<float>(n);
-    const float   center_f  = var_norm * static_cast<float>(n - 1u);
-    const float   half_span = 0.5f * rnd_norm * period;
+    const float   arc_span  = static_cast<float>(n - 1u);
+    const float   center_f  = var_norm * arc_span;
+    const float   half_span = 0.5f * rnd_norm * arc_span;
+    const float   reach     = half_span + 0.5f;
 
-    /* 1. Wrapped bipolar RnD spread + 8-voice hash scatter + FieldShimmer. */
+    /* 1. Clamped bipolar RnD spread + 8-voice hash scatter + FieldShimmer. */
     if (rnd_norm > 0.004f) {
         float voice_dens[RingFrame::kMaxLeds] = {};
         if (const float *hashes = paradox_dsp::GetChannelVoiceHashes(ch)) {
             for (size_t v = 0; v < paradox_dsp::kNumVoices; ++v) {
                 const float offset_leds =
-                    ((hashes[v] - 0.5f * rnd_val) / 127.0f) * period;
-                float pos_v = center_f + offset_leds;
-                pos_v -= period * std::floor(pos_v / period);
-                const uint8_t k0   = static_cast<uint8_t>(pos_v) % n;
-                const uint8_t k1   = static_cast<uint8_t>((k0 + 1u) % n);
-                const float   frac = pos_v - std::floor(pos_v);
+                    ((hashes[v] - 0.5f * rnd_val) / 127.0f) * arc_span;
+                const float pos_v =
+                    std::clamp(center_f + offset_leds, 0.0f, arc_span);
+                const uint8_t k0   = static_cast<uint8_t>(pos_v);
+                const uint8_t k1   = std::min<uint8_t>(k0 + 1u, n - 1u);
+                const float   frac = pos_v - static_cast<float>(k0);
                 voice_dens[k0] += (1.0f - frac);
                 voice_dens[k1] += frac;
             }
         }
 
         const FieldDesc shimmer_desc = FieldShimmer(75u);
-        const float     reach        = half_span + 0.5f;
 
         for (uint8_t k = 0u; k < n; ++k) {
-            float diff = static_cast<float>(k) - center_f;
-            diff -= period * std::round(diff / period);
-            const float dist = std::fabs(diff);
+            const float dist = std::fabs(static_cast<float>(k) - center_f);
 
             if (dist < reach) {
                 const float edge_aa = std::min(1.0f, reach - dist);
                 const float taper   = 1.0f - 0.55f * (dist / reach);
-                f.Add(k, paradox_palette::kKnobRnd, edge_aa * taper * rnd_gain);
+                f.Add(k, paradox_palette::kRndHalo, edge_aa * taper * rnd_gain);
 
                 const float cluster = std::min(1.0f, voice_dens[k] * 0.45f);
                 if (cluster > 0.0f) {
@@ -438,47 +438,58 @@ static void RenderWhoRing(LedPanel &panel, uint8_t pot, const ArcGeometry &geo,
         }
     }
 
-    /* 2. Re-seed sparkle burst (~160 ms) when turning RnD rolls new seeds. */
+    /* 2. Re-seed sparkle burst (~160 ms) confined to the bipolar RnD arc at
+     *    12% brightness when turning RnD rolls new seeds. */
     if (paradox_dsp::ConsumeChannelReseed(ch)) {
         reseed_deadline[ch].Arm(t_ms, kReseedBurstMs);
         ++reseed_epoch[ch];
     }
-    if (reseed_deadline[ch].Active(t_ms)) {
+    if (rnd_norm > 0.004f && reseed_deadline[ch].Active(t_ms)) {
         const float env =
             static_cast<float>(reseed_deadline[ch].Remaining(t_ms)) /
             static_cast<float>(kReseedBurstMs);
         const uint32_t bucket = reseed_epoch[ch] * 8u + (t_ms / 32u);
         for (uint8_t k = 0u; k < n; ++k) {
+            const float dist = std::fabs(static_cast<float>(k) - center_f);
+            if (dist >= reach)
+                continue;
             const float h = Hash01(static_cast<uint32_t>(k) + ch * 19u, bucket);
             if (h > 0.52f) {
-                const float intensity = ((h - 0.52f) / 0.48f) * env;
+                const float edge_aa = std::min(1.0f, reach - dist);
+                const float intensity =
+                    0.12f * edge_aa * ((h - 0.52f) / 0.48f) * env;
                 f.Add(k, paradox_palette::kReseedSpark, intensity);
             }
         }
     }
 
-    /* 3. Foreground VaR comet: smooth sub-LED white-hot Phosphor Lime core +
-     *    symmetric 1-step Phosphor Lime tails. */
-    for (uint8_t k = 0u; k < n; ++k) {
-        const float d = std::fabs(static_cast<float>(k) - center_f);
-        if (d < 1.0f) {
-            const float core = 1.0f - d;
-            const float halo = 0.22f * d;
-            f.Dim(k, 1.0f - 0.85f * core);
+    /* 3. Foreground VaR indicator:
+     *    Narrow single-LED pip with smoothstep two-tap crossfade between
+     *    adjacent LEDs (source-over composited so it glides smoothly across
+     *    both empty rings and the RnD halo without dark gaps or trails). */
+    const uint8_t k0 =
+        std::min<uint8_t>(static_cast<uint8_t>(center_f), n - 1u);
+    const uint8_t k1 =
+        std::min<uint8_t>(static_cast<uint8_t>(k0 + 1u), n - 1u);
+    const float frac =
+        std::clamp(center_f - static_cast<float>(k0), 0.0f, 1.0f);
+    const float w1 = (k1 != k0) ? (frac * frac * (3.0f - 2.0f * frac)) : 0.0f;
+    const float w0 = 1.0f - w1;
 
-            const LedPanel::Rgb c = LedPanel::Mix(
-                paradox_palette::kKnobVar, paradox_palette::kCometCore, core);
-            f.Add(k, c, core * var_gain);
-            if (halo > 0.0f)
-                f.Add(k, paradox_palette::kKnobVar, halo * var_gain);
-        } else if (d < 2.0f) {
-            const float halo = 0.22f * (2.0f - d);
-            f.Add(k, paradox_palette::kKnobVar, halo * var_gain);
-        }
+    if (w0 > 0.0f) {
+        f.Dim(k0, 1.0f - w0);
+        f.Add(k0, paradox_palette::kVarColor, w0);
+    }
+    if (w1 > 0.0f) {
+        f.Dim(k1, 1.0f - w1);
+        f.Add(k1, paradox_palette::kVarColor, w1);
     }
 
     /* 4. Custom pot-catch UX:
      *    - Caught: illuminate 6 o'clock BottomPip in active page color.
+     *      On the VaR page, ramp BottomPip brightness via Tri01(var_norm)^2
+     *      (12% at extremes -> 100% at midpoint peak, with gentle apex breath)
+     *      to signal the triangle-folded VaR response.
      *    - Uncaught: BottomPip off; show a dim turning ghost pip at physical
      *      pot position only while the user turns the pot until caught. */
     if (pot < kNumPots) {
@@ -503,11 +514,21 @@ static void RenderWhoRing(LedPanel &panel, uint8_t pot, const ArcGeometry &geo,
         gt.was_caught = ps.caught;
 
         if (ps.caught) {
+            float bottom_gain = 1.0f;
+            if (!is_rnd_page) {
+                const float fold = Tri01(var_norm);
+                bottom_gain      = 0.12f + 0.88f * (fold * fold);
+                if (fold >= 0.96f) {
+                    const float pulse =
+                        FieldEval(FieldPulse(1400u), 0u, t_ms, -1.0f);
+                    bottom_gain *= (1.0f - 0.22f * pulse);
+                }
+            }
             PipDesc bottom_desc;
             bottom_desc.color = is_rnd_page
                                     ? paradox_palette::kPageRndIndicator
-                                    : paradox_palette::kPageVarIndicator;
-            f.Pip(Region::BottomPip, bottom_desc, 0.0f, 1.0f);
+                                    : paradox_palette::kVarColor;
+            f.Pip(Region::BottomPip, bottom_desc, 0.0f, bottom_gain);
         } else if (gt.show_deadline.Active(t_ms)) {
             const float fade = std::min(
                 1.0f, static_cast<float>(gt.show_deadline.Remaining(t_ms)) /
@@ -684,7 +705,7 @@ static void PollB2Chord(uint32_t t_ms) {
 }
 
 static void OnNextPreset(void * /*ctx*/) {
-    /* Guard against B2+B3 chord attempts entering Settings. */
+    /* Guard against B2+B3 Settings chord. */
     if (b2_chord_poisoned || hw.buttons[kButtonB3].Pressed() ||
         settings.IsActive())
         return;
@@ -694,7 +715,7 @@ static void OnNextPreset(void * /*ctx*/) {
 }
 
 static void OnSavePreset(void * /*ctx*/) {
-    /* Guard against B2+B3 chord attempts entering Settings. */
+    /* Guard against B2+B3 Settings chord. */
     if (b2_chord_poisoned || hw.buttons[kButtonB3].Pressed() ||
         settings.IsActive())
         return;
@@ -711,7 +732,7 @@ static VirtualButton preset_button =
         .Action("hold+b3", "Open Settings")
         .Help("Tap to cycle through the 16 preset slots (with a 1 s K1-K6 "
               "segment overlay). Hold for 1.5 s to overwrite the current slot "
-              "in flash. Hold together with B3 to open Settings.");
+              "in flash, or hold with B3 to open Settings.");
 
 static void UpdateParams() {
     const uint32_t now = daisy::System::GetNow();
@@ -808,6 +829,54 @@ static void RenderPresetUi(uint32_t t_ms) {
     if (settings.IsActive())
         return;
 
+    /* 0. Page 1 ("who is") B1 & B3 LEDs + live Shared Mod Bus shimmer:
+     *    - B1 (both LEDs): always VaR color to indicate the tone generator page.
+     *    - B3 (single active LED): Top LED in VaR color when on VaR layer,
+     *      Bottom LED in RnD color when on RnD layer (inactive LED off).
+     *    - Illuminated LEDs shimmer with the live Shared Mod Bus (steady at
+     *      100% when M> is silent). */
+    const uint8_t active_page = pager.ActivePage();
+    if (active_page == kPageVar || active_page == kPageRnd) {
+        const float     mod_level = paradox_dsp::GetModBusLevel();
+        const float     mod_wave  = (mod_level > 0.002f)
+                                        ? paradox_dsp::GetModBusWave()
+                                        : 0.0f;
+        const FieldDesc shimmer   = FieldShimmer(55u);
+
+        auto mod_gain = [&](uint32_t unit, bool is_top) -> float {
+            if (mod_level <= 0.002f)
+                return 1.0f;
+            const float n    = FieldEval(shimmer, unit, t_ms, -1.0f);
+            const float tex  = (n - 0.5f) * 0.76f * mod_level;
+            const float tilt = (is_top ? mod_wave : -mod_wave) * 0.35f;
+            return std::clamp(1.0f - 0.42f * mod_level + tex + tilt, 0.20f,
+                              1.0f);
+        };
+
+        /* B1: tone generator page indicator (always VaR color). */
+        hw.leds.SetButton(
+            kButtonB1, LedPanel::ButtonLed::Top,
+            LedPanel::Scale(paradox_palette::kVarColor, mod_gain(0u, true)));
+        hw.leds.SetButton(
+            kButtonB1, LedPanel::ButtonLed::Bottom,
+            LedPanel::Scale(paradox_palette::kVarColor, mod_gain(1u, false)));
+
+        /* B3: 2-layer indicator (Top = VaR, Bottom = RnD; one LED at a time). */
+        constexpr LedPanel::Rgb kLedOff = {0u, 0u, 0u};
+        if (active_page == kPageVar) {
+            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top,
+                              LedPanel::Scale(paradox_palette::kVarColor,
+                                              mod_gain(2u, true)));
+            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Bottom, kLedOff);
+        } else {
+            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top, kLedOff);
+            hw.leds.SetButton(
+                kButtonB3, LedPanel::ButtonLed::Bottom,
+                LedPanel::Scale(paradox_palette::kPageRndIndicator,
+                                mod_gain(3u, false)));
+        }
+    }
+
     /* 1. B2 hold charge-up preview (before 1.5 s save commit). */
     const bool b2_held = hw.buttons[kButtonB2].Pressed() &&
                          !b2_chord_poisoned && !hw.buttons[kButtonB3].Pressed();
@@ -826,8 +895,7 @@ static void RenderPresetUi(uint32_t t_ms) {
             DrawSlotSegment(current_preset_slot, seg_c);
             hw.leds.SetButtonPair(
                 kButtonB2,
-                LedPanel::Mix(paradox_palette::kSnapshotIdle,
-                              paradox_palette::kPresetSaveHold, prog));
+                LedPanel::Scale(paradox_palette::kPresetSaveHold, prog));
             return;
         }
     }
@@ -843,12 +911,13 @@ static void RenderPresetUi(uint32_t t_ms) {
         slot_overlay_was_save = false;
     }
 
-    /* 3. B2 button indicator LED. */
-    const LedPanel::Rgb b2_c =
-        snapshot_flash_deadline.Active(t_ms)
-            ? (slot_overlay_was_save ? paradox_palette::kPresetSaveDone
-                                     : paradox_palette::kSnapshotFlash)
-            : paradox_palette::kSnapshotIdle;
+    /* 3. B2 button LED: dark at idle on Page 1 & Page 2; brief flash on
+     *    preset load/save. */
+    LedPanel::Rgb b2_c = {0u, 0u, 0u};
+    if (snapshot_flash_deadline.Active(t_ms)) {
+        b2_c = slot_overlay_was_save ? paradox_palette::kPresetSaveDone
+                                     : paradox_palette::kSnapshotFlash;
+    }
     hw.leds.SetButtonPair(kButtonB2, b2_c);
 }
 
@@ -857,10 +926,10 @@ int main() {
     locks.Init();
     paradox_dsp::Init(hw.SampleRate());
 
-    /* Page & Latch indicator colors (painted automatically on B1 & B3):
-     *   kPageVar ("who is" VaR)    -> Phosphor Lime
-     *   kPageRnd ("who is" RnD)    -> Crimson Orange
-     *   kPageReverb ("here?")      -> Electric Violet
+    /* Page & Latch indicator colors:
+     *   kPageVar    -> Deep Turquoise-Cyan
+     *   kPageRnd    -> Burnt Vermilion
+     *   kPageReverb -> Electric Violet
      */
     pager.SetPageColor(kPageVar, paradox_palette::kPageVarIndicator);
     pager.SetPageColor(kPageRnd, paradox_palette::kPageRndIndicator);

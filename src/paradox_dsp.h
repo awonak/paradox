@@ -85,6 +85,12 @@ const float* GetChannelVoiceHashes(uint8_t ch);
 /** Returns true once after channel `ch` re-rolled its (bs1, bs2) seeds, then clears the flag (main-thread only). */
 bool ConsumeChannelReseed(uint8_t ch);
 
+/** Read normalized Shared Mod Bus envelope [0.0 .. 1.0] (lock-free, main-thread safe). */
+float GetModBusLevel();
+
+/** Read slow signed Shared Mod Bus wave [-1.0 .. +1.0] (~14 Hz LPF, lock-free). */
+float GetModBusWave();
+
 /** Sample-accurate 8-voice audio callback at 48 kHz. */
 void Process(daisy::AudioHandle::InputBuffer  in,
              daisy::AudioHandle::OutputBuffer out,

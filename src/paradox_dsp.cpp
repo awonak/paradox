@@ -1,5 +1,6 @@
 #include "paradox_dsp.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 
@@ -56,6 +57,12 @@ float it_dly_samples_curr_[kNumVoices]   = {};
 float  osc_phase_[kNumVoices]    = {};
 float  y_sat_prev_[kNumVoices]   = {};
 size_t it_write_idx_[kNumVoices] = {};
+
+// Shared Mod Bus telemetry (updated once per audio block in Process())
+float              mod_bus_env_ = 0.0f;
+float              mod_bus_lp_  = 0.0f;
+std::atomic<float> mod_bus_level_{0.0f};
+std::atomic<float> mod_bus_wave_{0.0f};
 
 // Precomputed `here?` per-voice targets & audio-rate states
 float  rev_dly_samples_target_l_[kNumVoices] = {};
@@ -346,6 +353,10 @@ void Init(float sample_rate) {
     dry_prev_       = 0.0f;
     ext_mix_target_ = 0.0f;
     ext_mix_curr_   = 0.0f;
+    mod_bus_env_    = 0.0f;
+    mod_bus_lp_     = 0.0f;
+    mod_bus_level_.store(0.0f, std::memory_order_relaxed);
+    mod_bus_wave_.store(0.0f, std::memory_order_relaxed);
     ApplySnapshotSeeds(kFactorySnapshots[0]);
     RecomputeAllTargets(true);
 }
@@ -432,6 +443,14 @@ bool ConsumeChannelReseed(uint8_t ch) {
     return pending;
 }
 
+float GetModBusLevel() {
+    return mod_bus_level_.load(std::memory_order_relaxed);
+}
+
+float GetModBusWave() {
+    return mod_bus_wave_.load(std::memory_order_relaxed);
+}
+
 void Process(daisy::AudioHandle::InputBuffer  in,
              daisy::AudioHandle::OutputBuffer out, size_t size) {
     const float sr             = sample_rate_;
@@ -442,6 +461,9 @@ void Process(daisy::AudioHandle::InputBuffer  in,
     const float lvl_lp_g_div = lvl_lp_g_div_;
     const float lvl_hp_g     = lvl_hp_g_;
     const float lvl_hp_g_div = lvl_hp_g_div_;
+
+    float mod_block_peak = 0.0f;
+    float mod_block_sum  = 0.0f;
 
     for (size_t i = 0; i < size; ++i) {
         ext_mix_curr_  += smooth * (ext_mix_target_ - ext_mix_curr_);
@@ -464,6 +486,11 @@ void Process(daisy::AudioHandle::InputBuffer  in,
             bus_fm += m_fm_weight_curr_[v] * y_sat_prev_[v];
             bus_rm += m_rm_weight_curr_[v] * y_sat_prev_[v];
         }
+
+        const float abs_bus_rm = std::fabs(bus_rm);
+        if (abs_bus_rm > mod_block_peak)
+            mod_block_peak = abs_bus_rm;
+        mod_block_sum += bus_rm;
 
         float dry_sum = 0.0f;
         for (size_t v = 0; v < kNumVoices; ++v) {
@@ -593,6 +620,29 @@ void Process(daisy::AudioHandle::InputBuffer  in,
         // Apply fixed Master gain (-21.5 dB) and cubic soft-clipping Saturator
         out[0][i] = Saturator(out_sum_l * kFixedMasterGain);
         out[1][i] = Saturator(out_sum_r * kFixedMasterGain);
+    }
+
+    if (size > 0) {
+        const float dt  = static_cast<float>(size) / sr;
+        const float atk = std::min(1.0f, dt / 0.006f);
+        const float rel = std::min(1.0f, dt / 0.055f);
+        mod_bus_env_ += ((mod_block_peak > mod_bus_env_) ? atk : rel) *
+                        (mod_block_peak - mod_bus_env_);
+
+        const float block_avg = mod_block_sum / static_cast<float>(size);
+        const float lp_alpha  = std::min(1.0f, dt / 0.011f);
+        mod_bus_lp_ += lp_alpha * (block_avg - mod_bus_lp_);
+
+        constexpr float kModKnee = 0.55f;
+        const float     level    = (mod_bus_env_ > 1e-5f)
+                                       ? (mod_bus_env_ / (kModKnee + mod_bus_env_))
+                                       : 0.0f;
+        const float     abs_lp   = std::fabs(mod_bus_lp_);
+        const float     wave     = (abs_lp > 1e-5f)
+                                       ? (mod_bus_lp_ / (kModKnee + abs_lp))
+                                       : 0.0f;
+        mod_bus_level_.store(level, std::memory_order_relaxed);
+        mod_bus_wave_.store(wave, std::memory_order_relaxed);
     }
 }
 

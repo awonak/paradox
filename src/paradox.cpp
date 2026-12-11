@@ -829,67 +829,66 @@ static void RenderPresetUi(uint32_t t_ms) {
     if (settings.IsActive())
         return;
 
-    /* 0. Page 1 ("who is") B1, B2 & B3 LEDs + live Shared Mod Bus feedback:
-     *    - B1 (both LEDs): always VaR color to indicate the tone generator page.
-     *    - B3 (single active LED): Top LED in VaR color when on VaR layer,
-     *      Bottom LED in RnD color when on RnD layer (inactive LED off).
-     *    - B1 & B3 dim/shimmer with the live Shared Mod Bus (steady at 100%
-     *      when M> is silent).
-     *    - B2 responds inversely to B1 & B3: dark when M> is silent, and
-     *      illuminates (0% -> 100%) as B1 (Top) and B3 (Bottom) dim. */
-    constexpr LedPanel::Rgb kLedOff  = {0u, 0u, 0u};
-    LedPanel::Rgb           b2_top_c = kLedOff;
-    LedPanel::Rgb           b2_bot_c = kLedOff;
+    /* 0. B1, B2 & B3 indicator LEDs + live Shared Mod Bus feedback:
+     *    - B1 (single active LED): Top LED in VaR color on Page 1 ("who is"),
+     *      Bottom LED in Electric Violet on Page 2 ("here?").
+     *    - B3 (single active LED on Page 1): Top LED in VaR color on VaR layer,
+     *      Bottom LED in RnD color on RnD layer (off on Page 2).
+     *    - On Page 1, B1 & B3 dim/shimmer with the live Shared Mod Bus (steady
+     *      at 100% when M> is silent).
+     *    - On both Page 1 & Page 2, B2 illuminates inversely in white
+     *      (0% -> 100%) in response to the live Shared Mod Bus. */
+    constexpr LedPanel::Rgb kLedOff   = {0u, 0u, 0u};
+    const float             mod_level = paradox_dsp::GetModBusLevel();
+    const float             mod_wave =
+        (mod_level > 0.002f) ? paradox_dsp::GetModBusWave() : 0.0f;
+    const FieldDesc shimmer = FieldShimmer(55u);
 
+    auto mod_gain = [&](uint32_t unit, bool is_top) -> float {
+        if (mod_level <= 0.002f)
+            return 1.0f;
+        const float n    = FieldEval(shimmer, unit, t_ms, -1.0f);
+        const float tex  = (n - 0.5f) * 0.76f * mod_level;
+        const float tilt = (is_top ? mod_wave : -mod_wave) * 0.35f;
+        return std::clamp(1.0f - 0.42f * mod_level + tex + tilt, 0.20f, 1.0f);
+    };
+
+    const float   g_top       = mod_gain(0u, true);
+    float         g_bot       = mod_gain(3u, false);
     const uint8_t active_page = pager.ActivePage();
+
     if (active_page == kPageVar || active_page == kPageRnd) {
-        const float     mod_level = paradox_dsp::GetModBusLevel();
-        const float     mod_wave  = (mod_level > 0.002f)
-                                        ? paradox_dsp::GetModBusWave()
-                                        : 0.0f;
-        const FieldDesc shimmer   = FieldShimmer(55u);
-
-        auto mod_gain = [&](uint32_t unit, bool is_top) -> float {
-            if (mod_level <= 0.002f)
-                return 1.0f;
-            const float n    = FieldEval(shimmer, unit, t_ms, -1.0f);
-            const float tex  = (n - 0.5f) * 0.76f * mod_level;
-            const float tilt = (is_top ? mod_wave : -mod_wave) * 0.35f;
-            return std::clamp(1.0f - 0.42f * mod_level + tex + tilt, 0.20f,
-                              1.0f);
-        };
-
-        /* B1: tone generator page indicator (always VaR color). */
-        const float g_b1_top = mod_gain(0u, true);
-        const float g_b1_bot = mod_gain(1u, false);
-        hw.leds.SetButton(
-            kButtonB1, LedPanel::ButtonLed::Top,
-            LedPanel::Scale(paradox_palette::kVarColor, g_b1_top));
-        hw.leds.SetButton(
-            kButtonB1, LedPanel::ButtonLed::Bottom,
-            LedPanel::Scale(paradox_palette::kVarColor, g_b1_bot));
+        /* B1: 2-page indicator (Page 1 = Top LED in VaR color, Bottom off). */
+        hw.leds.SetButton(kButtonB1, LedPanel::ButtonLed::Top,
+                          LedPanel::Scale(paradox_palette::kVarColor, g_top));
+        hw.leds.SetButton(kButtonB1, LedPanel::ButtonLed::Bottom, kLedOff);
 
         /* B3: 2-layer indicator (Top = VaR, Bottom = RnD; one LED at a time). */
-        float g_b3 = 1.0f;
         if (active_page == kPageVar) {
-            g_b3 = mod_gain(2u, true);
+            g_bot = mod_gain(2u, true);
             hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top,
-                              LedPanel::Scale(paradox_palette::kVarColor, g_b3));
+                              LedPanel::Scale(paradox_palette::kVarColor, g_bot));
             hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Bottom, kLedOff);
         } else {
-            g_b3 = mod_gain(3u, false);
             hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top, kLedOff);
             hw.leds.SetButton(
                 kButtonB3, LedPanel::ButtonLed::Bottom,
-                LedPanel::Scale(paradox_palette::kPageRndIndicator, g_b3));
+                LedPanel::Scale(paradox_palette::kPageRndIndicator, g_bot));
         }
-
-        /* B2 inverse feedback: illuminates in white as B1 (top) and B3 (bottom) dim. */
-        const float inv_b1 = std::clamp((1.0f - g_b1_bot) / 0.80f, 0.0f, 1.0f);
-        const float inv_b3 = std::clamp((1.0f - g_b3) / 0.80f, 0.0f, 1.0f);
-        b2_top_c           = LedPanel::Scale(paradox_palette::kModBusGlow, inv_b1);
-        b2_bot_c           = LedPanel::Scale(paradox_palette::kModBusGlow, inv_b3);
+    } else {
+        /* Page 2 ("here?"): B1 Top off, Bottom LED in Electric Violet. */
+        hw.leds.SetButton(kButtonB1, LedPanel::ButtonLed::Top, kLedOff);
+        hw.leds.SetButton(kButtonB1, LedPanel::ButtonLed::Bottom,
+                          paradox_palette::kPageReverbIndicator);
     }
+
+    /* B2 inverse feedback: illuminates in white on both Page 1 & Page 2. */
+    const float inv_top = std::clamp((1.0f - g_top) / 0.80f, 0.0f, 1.0f);
+    const float inv_bot = std::clamp((1.0f - g_bot) / 0.80f, 0.0f, 1.0f);
+    const LedPanel::Rgb b2_top_c =
+        LedPanel::Scale(paradox_palette::kModBusGlow, inv_top);
+    const LedPanel::Rgb b2_bot_c =
+        LedPanel::Scale(paradox_palette::kModBusGlow, inv_bot);
 
     /* 1. B2 hold charge-up preview (before 1.5 s save commit). */
     const bool b2_held = hw.buttons[kButtonB2].Pressed() &&
@@ -925,8 +924,8 @@ static void RenderPresetUi(uint32_t t_ms) {
         slot_overlay_was_save = false;
     }
 
-    /* 3. B2 button LED: brief flash on preset load/save, otherwise inverse
-     *    Shared Mod Bus feedback on Page 1 (off when M> is silent or on Page 2). */
+    /* 3. B2 button LED: brief flash on preset load/save, otherwise white
+     *    inverse Shared Mod Bus feedback on Page 1 & Page 2 (off when M> is silent). */
     if (snapshot_flash_deadline.Active(t_ms)) {
         const LedPanel::Rgb b2_c = slot_overlay_was_save
                                        ? paradox_palette::kPresetSaveDone

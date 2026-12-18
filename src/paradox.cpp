@@ -239,43 +239,49 @@ static Jack j_in_r =
 static Jack j_cv_a =
     Jack("J3", "A CV", JackSig::CvBi)
         .Short("A")
-        .Help("Bipolar ±5 V CV modulating the `who is` Amplitude (`A`) VaR "
-              "parameter.")
+        .Help("Bipolar ±5 V CV input. Defaults to `who is` Amplitude (`A`) "
+              "VaR; re-routable to any parameter via Settings / HostLink CV "
+              "Routing.")
         .SeeAlso(p1_a_var);
 
 static Jack j_cv_p =
     Jack("J4", "P CV", JackSig::CvBi)
         .Short("P")
-        .Help("Bipolar ±5 V CV modulating the `who is` Pitch (`P`) VaR "
-              "parameter.")
+        .Help("Bipolar ±5 V CV input. Defaults to `who is` Pitch (`P`) VaR; "
+              "re-routable to any parameter via Settings / HostLink CV "
+              "Routing.")
         .SeeAlso(p1_p_var);
 
 static Jack j_cv_rm =
     Jack("J5", ">RM CV", JackSig::CvBi)
         .Short(">RM")
-        .Help("Bipolar ±5 V CV modulating the `who is` Ring Mod (`>RM`) VaR "
-              "parameter.")
+        .Help("Bipolar ±5 V CV input. Defaults to `who is` Ring Mod (`>RM`) "
+              "VaR; re-routable to any parameter via Settings / HostLink CV "
+              "Routing.")
         .SeeAlso(p1_rm_var);
 
 static Jack j_cv_fm =
     Jack("J6", ">FM CV", JackSig::CvBi)
         .Short(">FM")
-        .Help("Bipolar ±5 V CV modulating the `who is` FM Index (`>FM`) VaR "
-              "parameter.")
+        .Help("Bipolar ±5 V CV input. Defaults to `who is` FM Index (`>FM`) "
+              "VaR; re-routable to any parameter via Settings / HostLink CV "
+              "Routing.")
         .SeeAlso(p1_fm_var);
 
 static Jack j_cv_m =
     Jack("J7", "M> CV", JackSig::CvBi)
         .Short("M>")
-        .Help("Bipolar ±5 V CV modulating the `who is` Mod Bus Send (`M>`) "
-              "VaR parameter.")
+        .Help("Bipolar ±5 V CV input. Defaults to `who is` Mod Bus Send (`M>`) "
+              "VaR; re-routable to any parameter via Settings / HostLink CV "
+              "Routing.")
         .SeeAlso(p1_m_var);
 
 static Jack j_cv_del =
     Jack("J8", "DEL CV", JackSig::CvBi)
         .Short("DEL")
-        .Help("Bipolar ±5 V CV modulating the `who is` Feedback Delay (`DEL`) "
-              "VaR parameter.")
+        .Help("Bipolar ±5 V CV input. Defaults to `who is` Feedback Delay "
+              "(`DEL`) VaR; re-routable to any parameter via Settings / "
+              "HostLink CV Routing.")
         .SeeAlso(p1_del_var);
 
 static Jack j_out_l =
@@ -566,6 +572,135 @@ static void RenderReverbCatchPip(LedPanel &panel, uint8_t pot,
     f.Emit(panel, pot);
 }
 
+/* ── Configurable CV Matrix Routing (Settings + HostLink) ──────────────── */
+enum : uint8_t {
+    kSettingsPageGeneral   = 0u,
+    kSettingsPageCvRouting = 1u,
+    kSettingsPageCvDepth   = 2u,
+};
+
+enum : uint8_t {
+    kCvDestOff = 0u,
+    kCvDestAVar,
+    kCvDestPVar,
+    kCvDestRmVar,
+    kCvDestFmVar,
+    kCvDestMVar,
+    kCvDestDelVar,
+    kCvDestARnd,
+    kCvDestPRnd,
+    kCvDestRmRnd,
+    kCvDestFmRnd,
+    kCvDestMRnd,
+    kCvDestDelRnd,
+    kCvDestSize,
+    kCvDestAsym,
+    kCvDestDecay,
+    kCvDestMix,
+    kCvDestHp,
+    kCvDestLp,
+    kNumCvDests,
+};
+
+static const char *const kCvDestLabels[kNumCvDests] = {
+    "Off",    "A VaR",  "P VaR",   ">RM VaR", ">FM VaR", "M> VaR", "DEL VaR",
+    "A RnD",  "P RnD",  ">RM RnD", ">FM RnD", "M> RnD",  "DEL RnD",
+    "SizE",   "AsyM",   "Decay",   "Mix",     "HP",      "LP",
+};
+
+static VirtualKnob *const kCvDestKnobs[kNumCvDests] = {
+    nullptr,    &p1_a_var,   &p1_p_var,  &p1_rm_var, &p1_fm_var,
+    &p1_m_var,  &p1_del_var, &p1_a_rnd,  &p1_p_rnd,  &p1_rm_rnd,
+    &p1_fm_rnd, &p1_m_rnd,   &p1_del_rnd, &p2_size,  &p2_asym,
+    &p2_decay,  &p2_mix,     &p2_hp,     &p2_lp,
+};
+
+static const char *const kCvDestIdents[kNumCvInputs] = {
+    "cv.j3.dest", "cv.j4.dest", "cv.j5.dest",
+    "cv.j6.dest", "cv.j7.dest", "cv.j8.dest",
+};
+
+static const char *const kCvDestNames[kNumCvInputs] = {
+    "J3 (A) Dest",   "J4 (P) Dest",  "J5 (>RM) Dest",
+    "J6 (>FM) Dest", "J7 (M>) Dest", "J8 (DEL) Dest",
+};
+
+static const char *const kCvAttenIdents[kNumCvInputs] = {
+    "cv.j3.depth", "cv.j4.depth", "cv.j5.depth",
+    "cv.j6.depth", "cv.j7.depth", "cv.j8.depth",
+};
+
+static const char *const kCvAttenNames[kNumCvInputs] = {
+    "J3 (A) Depth",   "J4 (P) Depth",  "J5 (>RM) Depth",
+    "J6 (>FM) Depth", "J7 (M>) Depth", "J8 (DEL) Depth",
+};
+
+static constexpr uint8_t kCvDefaultDests[kNumCvInputs] = {
+    kCvDestAVar,  kCvDestPVar, kCvDestRmVar,
+    kCvDestFmVar, kCvDestMVar, kCvDestDelVar,
+};
+
+static SelectorHandle cv_dest_handles[kNumCvInputs];
+static BipolarHandle  cv_atten_handles[kNumCvInputs];
+
+static void ApplyCvRouting() {
+    for (uint8_t j = 0u; j < kNumCvInputs; ++j) {
+        const uint8_t dest  = cv_dest_handles[j].Value();
+        const float   atten = cv_atten_handles[j].Value();
+        if (dest > kCvDestOff && dest < kNumCvDests && kCvDestKnobs[dest]) {
+            cv_matrix.Jack(j).To(*kCvDestKnobs[dest]).Atten(atten);
+        } else {
+            cv_matrix.Jack(j).Off();
+        }
+    }
+}
+
+static void RenderCvSettingsOverlay(uint32_t t_ms) {
+    const uint8_t pg = settings.CurrentPage();
+    if (pg == kSettingsPageCvRouting) {
+        for (uint8_t p = 0u; p < kNumCvInputs && p < kNumPots; ++p) {
+            const SettingsSlot &slot = cv_dest_handles[p].Slot();
+            const uint8_t       dest = slot.value_idx;
+            const float         k    = slot.pot.caught ? 1.0f : 0.30f;
+
+            LedPanel::Rgb c = {0x60u, 0x60u, 0x60u};
+            if (dest >= kCvDestAVar && dest <= kCvDestDelVar) {
+                c = paradox_palette::kVarColor;
+            } else if (dest >= kCvDestARnd && dest <= kCvDestDelRnd) {
+                c = paradox_palette::kPageRndIndicator;
+            } else if (dest >= kCvDestSize && dest < kNumCvDests) {
+                c = paradox_palette::kPageReverbIndicator;
+            }
+
+            const float pos01 =
+                static_cast<float>(dest) / static_cast<float>(kNumCvDests - 1u);
+            RingFrame f;
+            f.Begin(hw.Arc());
+            PipDesc pip;
+            pip.color = LedPanel::Scale(c, k);
+            f.Pip(Region::Full, pip, pos01, 1.0f);
+            f.Emit(hw.leds, p, slot.pot);
+        }
+    } else if (pg == kSettingsPageCvDepth) {
+        for (uint8_t p = 0u; p < kNumCvInputs && p < kNumPots; ++p) {
+            const SettingsSlot &slot = cv_atten_handles[p].Slot();
+            const float         k    = slot.pot.caught ? 1.0f : 0.30f;
+
+            FillDesc desc;
+            desc.mode         = FillMode::Center;
+            desc.pivot01      = 0.5f;
+            desc.color        = LedPanel::Scale(paradox_palette::kVarColor, k);
+            desc.neg_color    = LedPanel::Scale(paradox_palette::kPageRndIndicator, k);
+            desc.center_color = LedPanel::Scale({0xA8u, 0xA8u, 0xA8u}, k);
+
+            RingFrame f;
+            f.Begin(hw.Arc());
+            f.Base(desc, slot.pot.stored, t_ms);
+            f.Emit(hw.leds, p, slot.pot);
+        }
+    }
+}
+
 /* ── 16-Slot Preset Management & B2 Tap/Hold Overlay ─────────────────────── */
 class WhoSeeds : public Serializable {
   public:
@@ -770,6 +905,9 @@ static void UpdateParams() {
         PersistCurrentSlotNow();
     }
 
+    /* Push live CV routing & depth from Settings / HostLink into CvMatrix. */
+    ApplyCvRouting();
+
     /* Only allow a channel's RnD seeds to reroll when we are actively on the
      * RnD page and that pot is both caught and awake from genuine user motion
      * (InitCatch sets awake = false on page switch / preset load even when a
@@ -826,8 +964,10 @@ static void RenderPresetUi(uint32_t t_ms) {
         prev_settings_commit = committed;
     }
 
-    if (settings.IsActive())
+    if (settings.IsActive()) {
+        RenderCvSettingsOverlay(t_ms);
         return;
+    }
 
     /* 0. Page 1 ("who is") B1 & B3 LEDs + live Shared Mod Bus shimmer:
      *    - B1 (both LEDs): always VaR color to indicate the tone generator page.
@@ -964,18 +1104,51 @@ int main() {
     for (uint8_t p = 0; p < kNumPots; ++p)
         init_phys[p] = hw.pots[p].Value();
 
-    /* CV Routing: 6 CV jacks modulate the 6 "who is" VaR parameters. */
-    cv_matrix.Jack(0).To(p1_a_var);
-    cv_matrix.Jack(1).To(p1_p_var);
-    cv_matrix.Jack(2).To(p1_rm_var);
-    cv_matrix.Jack(3).To(p1_fm_var);
-    cv_matrix.Jack(4).To(p1_m_var);
-    cv_matrix.Jack(5).To(p1_del_var);
-
-    /* Settings UI opt-in (keeps standard Settings preset gesture alongside B2).
+    /* Settings UI & HostLink configuration:
+     *   Page 0 ("General")    : LED Brightness (K1), Preset Slot/Action (K3/K4)
+     *   Page 1 ("CV Routing") : Per-jack CV destination (J3..J8 -> Off or any knob)
+     *   Page 2 ("CV Depth")   : Per-jack bipolar CV attenuverter (-100%..+100%)
      */
+    settings.Page(kSettingsPageGeneral)
+        .Name("General")
+        .Help("LED brightness and on-device 16-slot preset save/load.");
     settings.UseBrightness();
     settings_preset_ui = &settings.UsePresets(presets);
+
+    settings.Page(kSettingsPageCvRouting)
+        .Name("CV Routing")
+        .Help("Assign each bipolar ±5 V CV jack (J3-J8) to Off or any of the "
+              "18 Paradox parameters (VaR, RnD, or here? reverb). Stored per "
+              "preset and editable live via HostLink.");
+
+    settings.Page(kSettingsPageCvDepth)
+        .Name("CV Depth")
+        .Help("Bipolar attenuverter (-100% to +100%) for each CV jack (J3-J8). "
+              "Center is 0% (muted); negative values invert incoming CV.");
+
+    for (uint8_t j = 0u; j < kNumCvInputs; ++j) {
+        cv_dest_handles[j] =
+            settings.Page(kSettingsPageCvRouting)
+                .Pot(j)
+                .Selector(kCvDestLabels)
+                .Default(kCvDefaultDests[j])
+                .Ident(kCvDestIdents[j])
+                .Name(kCvDestNames[j])
+                .Help("CV modulation destination for this jack (Off, VaR, RnD, "
+                      "or here? reverb parameter).");
+
+        cv_atten_handles[j] =
+            settings.Page(kSettingsPageCvDepth)
+                .Pot(j)
+                .Bipolar()
+                .Default(1.0f)
+                .Color(paradox_palette::kVarColor)
+                .AltColor(paradox_palette::kPageRndIndicator)
+                .Ident(kCvAttenIdents[j])
+                .Name(kCvAttenNames[j])
+                .Help("Bipolar CV modulation depth (-100% inverted to +100%).");
+    }
+    ApplyCvRouting();
 
     /* Presets management: knobs + locks + settings + (bs1, bs2) seeds + names.
      */
@@ -1023,6 +1196,7 @@ int main() {
     if (boot_slot != 0u && presets.HasValid(boot_slot)) {
         presets.Load(boot_slot);
     }
+    ApplyCvRouting();
     host.BootSlot(boot_slot);
     pager.LockPage(pager.ActivePage(), init_phys);
     current_preset_slot   = boot_slot;

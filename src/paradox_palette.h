@@ -18,7 +18,9 @@ constexpr alchemy::LedPanel::Rgb kRndHalo      = {0xD8, 0x14, 0x02}; // Deep Bur
 constexpr alchemy::LedPanel::Rgb kVoiceScatter = {0xFF, 0x48, 0x08}; // Bright Vermilion-Orange
 constexpr alchemy::LedPanel::Rgb kReseedSpark  = {0xFF, 0xA0, 0x48}; // Warm Amber-Peach
 
-// Button 2 Preset Slot Cycle & Save Overlay Accents
+// Button 2 Shared Mod Bus inverse glow & Preset Slot Cycle / Save Overlay Accents
+constexpr alchemy::LedPanel::Rgb kModBusGlow = {
+    0xA8, 0xA8, 0xA8}; // Neutral White (B2 inverse feedback, luminance-matched)
 constexpr alchemy::LedPanel::Rgb kSnapshotFlash = {
     0xFF, 0xD0, 0x40}; // Warm Gold (slot load / segment readout)
 constexpr alchemy::LedPanel::Rgb kPresetSaveHold = {

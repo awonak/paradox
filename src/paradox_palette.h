@@ -1,43 +1,43 @@
 #pragma once
 
-#include "alchemy/led/panel.h"
+#include "alchemy/led/color.h"
 
 namespace paradox_palette {
 
-// Page 1 ("who is" tone generator): Deep Turquoise-Cyan (VaR) / Burnt Vermilion (RnD)
-constexpr alchemy::LedPanel::Rgb kPageVarIndicator = {
-    0x00, 0x74, 0x98}; // Deep Turquoise-Cyan (Page 1 VaR / B1 / B3 Top / BottomPip)
-constexpr alchemy::LedPanel::Rgb kPageRndIndicator = {
-    0xE8, 0x16, 0x02}; // Burnt Vermilion (Page 1 RnD / B3 Bottom / BottomPip)
-constexpr alchemy::LedPanel::Rgb kPageReverbIndicator = {
-    0x88, 0x20, 0xFF}; // Electric Violet ("here?" Reverb)
+/* ── Core Palette (4 Chromatic Hues + Neutral White) ──────────────────────── */
 
-// Page 1 Ring Colors
-constexpr alchemy::LedPanel::Rgb kVarColor     = kPageVarIndicator;
-constexpr alchemy::LedPanel::Rgb kRndHalo      = {0xD8, 0x14, 0x02}; // Deep Burnt Vermilion
-constexpr alchemy::LedPanel::Rgb kVoiceScatter = {0xFF, 0x48, 0x08}; // Bright Vermilion-Orange
-constexpr alchemy::LedPanel::Rgb kReseedSpark  = {0xFF, 0xA0, 0x48}; // Warm Amber-Peach
+constexpr auto kCoreVar     = alchemy::Hsv::Deg(194.f, 1.00f, 0.60f); // Deep Turquoise-Cyan (Page 1 VaR)
+constexpr auto kCoreRnd     = alchemy::Hsv::Deg(  5.f, 0.99f, 0.91f); // Burnt Vermilion (Page 1 RnD)
+constexpr auto kCoreReverb  = alchemy::Hsv::Deg(268.f, 0.88f, 1.00f); // Electric Violet (Page 2 "here?")
+constexpr auto kCoreAccent  = alchemy::Hsv::Deg( 45.f, 0.75f, 1.00f); // Warm Gold (Presets / Utility)
+constexpr auto kCoreNeutral = alchemy::Hsv::Deg(  0.f, 0.00f, 1.00f); // Pure White (Neutral Feedback)
 
-// Button 2 Shared Mod Bus inverse glow & Preset Slot Cycle / Save Overlay Accents
-constexpr alchemy::LedPanel::Rgb kModBusGlow = {
-    0xA8, 0xA8, 0xA8}; // Neutral White (B2 inverse feedback, luminance-matched)
-constexpr alchemy::LedPanel::Rgb kSnapshotFlash = {
-    0xFF, 0xD0, 0x40}; // Warm Gold (slot load / segment readout)
-constexpr alchemy::LedPanel::Rgb kPresetSaveHold = {
-    0xFF, 0x50, 0x10}; // Ember Orange (B2 hold save charge)
-constexpr alchemy::LedPanel::Rgb kPresetSaveDone = {
-    0xFF, 0xFF, 0xE8}; // Bright White-Gold (save commit flash)
+/* ── Derived Semantic Colors (Compile-Time RGB from Core HSV) ─────────────── */
 
-// Uncaught turning ghost pip
-constexpr alchemy::LedPanel::Rgb kGhostPip = {
-    0xB8, 0xB8, 0xCC}; // Dim cool-white uncaught turning ghost pip
+// Page & layer indicators
+constexpr alchemy::Rgb kPageVarIndicator    = kCoreVar.ToRgb();
+constexpr alchemy::Rgb kPageRndIndicator    = kCoreRnd.ToRgb();
+constexpr alchemy::Rgb kPageReverbIndicator = kCoreReverb.ToRgb();
 
-// Page 2 ("here?" Reverb) Knob Ring Colors
-constexpr alchemy::LedPanel::Rgb kKnobReverb = {
-    0x88, 0x20, 0xFF}; // Electric Violet / Ultraviolet
-constexpr alchemy::LedPanel::Rgb kAsymPos    = kKnobReverb;
-constexpr alchemy::LedPanel::Rgb kAsymNeg    = kKnobReverb;
-constexpr alchemy::LedPanel::Rgb kAsymCenter = {0x50, 0x38,
-                                                0x70}; // Neutral Violet Center
+// Page 1 ("who is") ring colors
+constexpr alchemy::Rgb kVarColor     = kPageVarIndicator;
+constexpr alchemy::Rgb kRndHalo      = kCoreRnd.WithV(0.85f).ToRgb();
+constexpr alchemy::Rgb kVoiceScatter = kCoreRnd.Shift(+10.f, -0.02f, +0.09f).ToRgb(); // Bright Vermilion-Orange
+constexpr alchemy::Rgb kReseedSpark  = kCoreRnd.Shift(+24.f, -0.27f, +0.09f).ToRgb(); // Warm Amber-Peach
+
+// Shared Mod Bus inverse glow & Preset overlay accents
+constexpr alchemy::Rgb kModBusGlow     = kCoreNeutral.WithV(0.66f).ToRgb();            // Neutral White (luminance-matched)
+constexpr alchemy::Rgb kSnapshotFlash  = kCoreAccent.ToRgb();                          // Warm Gold
+constexpr alchemy::Rgb kPresetSaveHold = kCoreRnd.Shift(+11.f, -0.05f, +0.09f).ToRgb(); // Ember Orange
+constexpr alchemy::Rgb kPresetSaveDone = kCoreAccent.WithSV(0.09f, 1.00f).ToRgb();     // Bright White-Gold
+
+// Uncaught turning ghost pip (cool-white subtly tinted toward VaR)
+constexpr alchemy::Rgb kGhostPip = kCoreVar.WithSV(0.12f, 0.80f).ToRgb();
+
+// Page 2 ("here?" Reverb) ring colors
+constexpr alchemy::Rgb kKnobReverb = kPageReverbIndicator;
+constexpr alchemy::Rgb kAsymPos    = kKnobReverb;
+constexpr alchemy::Rgb kAsymNeg    = kKnobReverb;
+constexpr alchemy::Rgb kAsymCenter = kCoreReverb.WithSV(0.50f, 0.44f).ToRgb(); // Muted Violet Center
 
 } // namespace paradox_palette

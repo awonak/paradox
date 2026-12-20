@@ -5,17 +5,16 @@
  *   Page 1 ("who is" tone generator):
  *     - Default layer (kPageVar): Controls VaR (0..127) of the 6 parameters
  *       (A, P, >RM, >FM, M>, DEL).
- *     - Latched sub-page (kPageRnd): Pressing B3 toggles (.Latch) between
+ *     - Latched sub-page (kPageRnd): Pressing B2 toggles (.Latch) between
  *       VaR and RnD (0..127) of the 6 parameters.
  *   Page 2 ("here?" reverb):
  *     - Pressing B1 toggles (.Cycle) between "who is" and "here?"
  *       (SizE, AsyM, Decay, Mix, HP, LP).
- *   Button 2 (B2):
- *     - Tap: Cycles through the 16 QSPI preset slots (pre-seeded at first boot
- *       with 16 default factory presets) and displays a 1-second segmented
- *       slot overlay across K1-K6.
- *     - Hold (1.5 s): Overwrites the currently active preset slot in QSPI
- *       flash.
+ *   Button 3 (B3):
+ *     - Tap: Enters/exits modal 16-slot Preset Save/Load mode (K1-K4 display
+ *       the 16 slots as 4 segments/knob, K5 selects slot with pot catch, K6
+ *       selects Save [left] or Load [right], B3 long-press commits).
+ *     - Hold with B2 (2 s): Enters Settings.
  */
 
 #include <algorithm>
@@ -25,7 +24,6 @@
 #include "alchemy/hw/alchemy_lab.h"
 #include "alchemy/led/ring_frame.h"
 #include "alchemy/led/signal.h"
-#include "alchemy/surface/button_bank.h"
 #include "alchemy/surface/control_loop.h"
 #include "alchemy/surface/cv_matrix.h"
 #include "alchemy/surface/jack.h"
@@ -105,7 +103,7 @@ static VirtualKnob p1_del_var =
         .Ident("who.del.var")
         .Ring(Custom(RenderWhoRing, &who_ring_ctx[paradox_dsp::kChDEL]));
 
-/* ── Page 1: "who is" Tone Generator — RnD (0..127, Latched on B3) ───────── */
+/* ── Page 1: "who is" Tone Generator — RnD (0..127, Latched on B2) ───────── */
 static VirtualKnob p1_a_rnd =
     VirtualKnob(kPotTopLeft, "A RND")
         .Linear(0.f, 127.f)
@@ -209,13 +207,12 @@ static ControlLoop loop(hw);
 
 static Pager pager = Pager(kNumAppPages, kNumPots)
                          .Cycle(hw.buttons[kButtonB1], kPageVar, kPageReverb)
-                         .Latch(hw.buttons[kButtonB3], kPageVar, kPageRnd);
+                         .Latch(hw.buttons[kButtonB2], kPageVar, kPageRnd);
 
 using Locks = ParamLock<kNumAppPages * kNumPots>;
 static uint16_t DSY_SDRAM_BSS lock_arena[Locks::kArenaSamples];
 static Locks                  locks(hw.buttons[kButtonB1], pager,
                                     LockArena{lock_arena, sizeof(lock_arena)});
-static ButtonBank             buttons;
 static Presets                presets(hw.seed.qspi);
 static Settings               settings(hw, &pager);
 static CvMatrix               cv_matrix(kNumCvInputs);
@@ -299,14 +296,14 @@ static VirtualButton host_btn_b1 =
               "while moving a knob to record or clear a looping parameter "
               "lock.");
 
-static VirtualButton host_btn_b3 =
-    VirtualButton("b3", "VaR / RnD")
+static VirtualButton host_btn_b2 =
+    VirtualButton("b2", "VaR / RnD")
         .Role(VirtualButton::Role::Modal)
         .Action("tap", "Toggle VaR / RnD layer")
-        .Action("hold+b2", "Open Settings")
+        .Action("hold+b3", "Open Settings")
         .Help("Latches Page 1 (`who is`) between the `VaR` center layer and "
               "the `RnD` bipolar spread & seed-reroll layer. Inactive on "
-              "Page 2 (`here?`).");
+              "Page 2 (`here?`). Hold with B3 to open Settings.");
 
 /* ── Custom Page 1 ("who is") VaR / RnD Compositional Ring Renderer ──────── */
 namespace {
@@ -566,7 +563,7 @@ static void RenderReverbCatchPip(LedPanel &panel, uint8_t pot,
     f.Emit(panel, pot);
 }
 
-/* ── 16-Slot Preset Management & B2 Tap/Hold Overlay ─────────────────────── */
+/* ── 16-Slot Preset Management & B3 Modal Save/Load UI ───────────────────── */
 class WhoSeeds : public Serializable {
   public:
     size_t SerializedSize() const override {
@@ -585,12 +582,24 @@ class WhoSeeds : public Serializable {
 
 static WhoSeeds who_seeds;
 
-static constexpr uint8_t  kNumPresetSlots      = Presets::kNumSlots; /* 16 */
-static constexpr uint32_t kB2SaveHoldMs        = 1500u;
-static constexpr uint32_t kB2HoldVisualStartMs = 250u;
-static constexpr uint32_t kSlotOverlayMs       = 1000u;
-static constexpr uint32_t kSaveConfirmFlashMs  = 260u;
-static constexpr uint32_t kPersistSlotDelayMs  = 1500u;
+static constexpr uint8_t  kNumPresetSlots       = Presets::kNumSlots; /* 16 */
+static constexpr uint32_t kPresetLoadHoldMs     = 700u;
+static constexpr uint32_t kPresetSaveHoldMs     = 1000u;
+static constexpr uint32_t kPresetConfirmFlashMs = 300u;
+static constexpr uint32_t kPersistSlotDelayMs   = 1500u;
+static constexpr float    kPresetEntryMoveEps   = 0.025f;
+static constexpr float    kK5SlotHysteresis     = 0.12f;
+static constexpr float    kK6SaveThreshold      = 0.48f;
+static constexpr float    kK6LoadThreshold      = 0.52f;
+
+/* 4 symmetric segments across the 13-LED arc (0..12, 7:30 -> 4:30) with 1-LED
+ * dark gaps at indices 3, 6 (noon), and 9. Bottom 3 LEDs remain off. */
+static constexpr uint8_t kSlotSegBounds[4][2] = {
+    {0u, 2u},
+    {4u, 5u},
+    {7u, 8u},
+    {10u, 12u},
+};
 
 /* Dedicated 2-sector ping-pong QSPI store (8 KiB) right below factory
  * calibration (0x9075F000) to remember the active preset slot across power
@@ -616,17 +625,47 @@ static_assert(paradox_dsp::kNumFactorySnapshots == kNumPresetSlots,
 static uint8_t  current_preset_slot   = 0u;
 static uint8_t  persisted_preset_slot = 0u;
 static uint32_t persist_slot_after_ms = 0u;
-static int8_t   pending_load_slot     = -1;
-static bool     pending_save_slot     = false;
 
-static bool     b2_prev_pressed   = false;
-static bool     b2_chord_poisoned = false;
-static uint32_t b2_press_start_ms = 0u;
+/* Snapshot of active performance-page stored values captured at the end of
+ * every non-preset frame so entering B3 Save/Load mode freezes all 6 knobs. */
+static uint8_t last_perf_page            = kPageVar;
+static float   last_perf_stored[kNumPots] = {};
 
-static Deadline snapshot_flash_deadline  = {};
-static Deadline slot_overlay_deadline    = {};
-static Deadline slot_save_flash_deadline = {};
-static bool     slot_overlay_was_save    = false;
+struct PresetModeState {
+    bool     active           = false;
+    bool     confirming       = false;
+    bool     is_save          = false; /* false = Load (default), true = Save */
+    uint8_t  selected_slot    = 0u;
+    uint8_t  committed_slot   = 0u;
+    bool     committed_save   = false;
+    Deadline confirm_deadline = {};
+
+    /* K5 (kPotBottomLeft) slot selector with Page-1-style pot catch. */
+    PotState     k5_pot   = {};
+    GhostTracker k5_ghost = {};
+
+    /* K6 (kPotBottomRight) Save/Load hemisphere selector with safe entry. */
+    bool  k6_awake      = false;
+    float k6_entry_phys = 0.5f;
+
+    /* Frozen performance-page state restored while modal is open. */
+    uint8_t saved_page             = kPageVar;
+    float   saved_stored[kNumPots] = {};
+
+    /* Poll -> Frame handoff flags. */
+    bool pending_enter  = false;
+    bool pending_cancel = false;
+    bool pending_commit = false;
+
+    /* B3 1 kHz button edge & hold tracking. */
+    bool     b3_prev_pressed   = false;
+    bool     b3_chord_poisoned = false;
+    bool     b3_hold_committed = false;
+    bool     b3_hold_active    = false;
+    uint32_t b3_press_start_ms = 0u;
+};
+
+static PresetModeState preset_mode;
 
 static void PersistCurrentSlotNow() {
     LastSlotRecord rec = {kLastSlotTag, current_preset_slot, {0u, 0u, 0u}};
@@ -673,95 +712,233 @@ static void DrawSlotSegment(uint8_t slot, LedPanel::Rgb color) {
     for (uint8_t p = 0u; p < kNumPots; ++p)
         hw.leds.ClearRing(p);
 
-    const uint8_t target_pot = static_cast<uint8_t>(slot / 3u);
-    const uint8_t target_seg = static_cast<uint8_t>(slot % 3u);
-    if (target_pot >= kNumPots)
+    const uint8_t target_pot = static_cast<uint8_t>(slot / 4u);
+    const uint8_t target_seg = static_cast<uint8_t>(slot % 4u);
+    if (target_pot >= 4u)
         return;
 
     RingFrame f;
     f.Begin(hw.Arc());
-
-    SelectorDesc sel;
-    sel.zone_geo       = ZoneGeometry::Region;
-    sel.num_zones      = (target_pot < 5u) ? 3u : 1u;
-    sel.active_color   = color;
-    sel.inactive_color = {0u, 0u, 0u};
-    f.BaseZone(sel, (target_pot < 5u) ? target_seg : 0u);
+    for (uint8_t k = kSlotSegBounds[target_seg][0];
+         k <= kSlotSegBounds[target_seg][1] && k < f.NumLeds(); ++k) {
+        f.Set(k, color);
+    }
     f.Emit(hw.leds, target_pot);
 }
 
-static void PollB2Chord(uint32_t t_ms) {
+static void PollB3PresetMode(uint32_t t_ms) {
+    const bool b1 = hw.buttons[kButtonB1].Pressed();
     const bool b2 = hw.buttons[kButtonB2].Pressed();
     const bool b3 = hw.buttons[kButtonB3].Pressed();
 
-    if (b2 && !b2_prev_pressed) {
-        b2_press_start_ms = t_ms;
-        b2_chord_poisoned = b3 || settings.IsActive();
-    }
-    if (b2 && (b3 || settings.IsActive())) {
-        b2_chord_poisoned = true;
-    }
-    b2_prev_pressed = b2;
-}
-
-static void OnNextPreset(void * /*ctx*/) {
-    /* Guard against B2+B3 Settings chord. */
-    if (b2_chord_poisoned || hw.buttons[kButtonB3].Pressed() ||
-        settings.IsActive())
+    /* Settings (B2+B3 2 s hold) always takes precedence: cleanly dismiss
+     * Save/Load mode if active and poison B3 until released. */
+    if (settings.IsActive()) {
+        if (preset_mode.active || preset_mode.pending_enter) {
+            preset_mode.active         = false;
+            preset_mode.confirming     = false;
+            preset_mode.pending_enter  = false;
+            preset_mode.pending_cancel = false;
+            preset_mode.pending_commit = false;
+            preset_mode.b3_hold_active = false;
+        }
+        if (b3)
+            preset_mode.b3_chord_poisoned = true;
+        if (!b3 && preset_mode.b3_prev_pressed) {
+            preset_mode.b3_chord_poisoned = false;
+            preset_mode.b3_hold_committed = false;
+        }
+        preset_mode.b3_prev_pressed = b3;
         return;
+    }
 
-    pending_load_slot =
-        static_cast<int8_t>((current_preset_slot + 1u) % kNumPresetSlots);
-}
+    /* Guard B2+B3 Settings chord so neither B2 nor B3 fires on an aborted
+     * chord. */
+    if (b2 && b3) {
+        preset_mode.b3_chord_poisoned = true;
+        preset_mode.b3_hold_active    = false;
+        pager.ConsumeButton();
+    }
 
-static void OnSavePreset(void * /*ctx*/) {
-    /* Guard against B2+B3 Settings chord. */
-    if (b2_chord_poisoned || hw.buttons[kButtonB3].Pressed() ||
-        settings.IsActive())
-        return;
+    /* Modal isolation: swallow B1 & B2 page/layer navigation while in
+     * Save/Load mode so buttons underneath cannot switch pages. */
+    if (preset_mode.active || preset_mode.pending_enter) {
+        pager.ConsumeButton();
+    }
 
-    pending_save_slot = true;
+    if (b3 && !preset_mode.b3_prev_pressed) {
+        preset_mode.b3_press_start_ms = t_ms;
+        preset_mode.b3_chord_poisoned = b1 || b2;
+        preset_mode.b3_hold_committed = false;
+        preset_mode.b3_hold_active    = false;
+    }
+
+    if (b3 && !preset_mode.b3_chord_poisoned && preset_mode.active &&
+        !preset_mode.confirming && !preset_mode.b3_hold_committed) {
+        preset_mode.b3_hold_active = true;
+        const uint32_t hold_target =
+            preset_mode.is_save ? kPresetSaveHoldMs : kPresetLoadHoldMs;
+        if (TimeReached(t_ms, preset_mode.b3_press_start_ms) &&
+            (t_ms - preset_mode.b3_press_start_ms) >= hold_target) {
+            preset_mode.pending_commit    = true;
+            preset_mode.b3_hold_committed = true;
+            preset_mode.b3_hold_active    = false;
+        }
+    }
+
+    if (!b3 && preset_mode.b3_prev_pressed) {
+        preset_mode.b3_hold_active = false;
+        if (!preset_mode.b3_chord_poisoned && !preset_mode.b3_hold_committed) {
+            if (!preset_mode.active && !preset_mode.pending_enter) {
+                preset_mode.pending_enter = true;
+            } else if (preset_mode.active && !preset_mode.confirming) {
+                preset_mode.pending_cancel = true;
+            }
+        }
+        preset_mode.b3_chord_poisoned = false;
+        preset_mode.b3_hold_committed = false;
+    }
+
+    preset_mode.b3_prev_pressed = b3;
 }
 
 static VirtualButton preset_button =
-    VirtualButton(kButtonB2, "Preset")
-        .Ident("b2")
+    VirtualButton("b3", "Save / Load")
         .Role(VirtualButton::Role::Modal)
-        .Tap(OnNextPreset, "Next Preset (1-16)")
-        .Hold(kB2SaveHoldMs, OnSavePreset, "Overwrite Current Preset Slot")
-        .Action("hold+b3", "Open Settings")
-        .Help("Tap to cycle through the 16 preset slots (with a 1 s K1-K6 "
-              "segment overlay). Hold for 1.5 s to overwrite the current slot "
-              "in flash, or hold with B3 to open Settings.");
+        .Action("tap", "Enter / Cancel Preset Mode")
+        .Action("hold", "Commit Load (0.7 s) / Save (1.0 s)")
+        .Action("hold+b2", "Open Settings")
+        .Help("Tap to enter or cancel 16-slot Preset Save/Load mode (K1-K4 "
+              "show the 16 slots, K5 selects slot with pot catch, K6 selects "
+              "Save [left] or Load [right]). Hold while in Preset mode to "
+              "commit Load (0.7 s) or Save (1.0 s), or hold with B2 to open "
+              "Settings.");
+
+static void RestoreFrozenPerformancePage(const float *phys) {
+    for (uint8_t p = 0u; p < kNumPots; ++p) {
+        pager.SetStored(preset_mode.saved_page, p, preset_mode.saved_stored[p],
+                        phys);
+    }
+}
 
 static void UpdateParams() {
-    const uint32_t now = daisy::System::GetNow();
+    const uint32_t now  = daisy::System::GetNow();
+    const float   *phys = loop.Phys();
 
-    /* Execute deferred B2 preset load/save on the main control frame. */
-    if (pending_load_slot >= 0) {
-        const uint8_t slot = static_cast<uint8_t>(pending_load_slot);
-        pending_load_slot  = -1;
+    /* 1. Enter B3 modal Preset Save/Load mode. */
+    if (preset_mode.pending_enter) {
+        preset_mode.pending_enter  = false;
+        preset_mode.pending_cancel = false;
+        preset_mode.pending_commit = false;
 
-        if (!presets.Load(slot))
-            ApplyFactorySnapshot(slot, loop.Phys());
-        pager.LockPage(pager.ActivePage(), loop.Phys());
+        preset_mode.saved_page = last_perf_page;
+        for (uint8_t p = 0u; p < kNumPots; ++p)
+            preset_mode.saved_stored[p] = last_perf_stored[p];
+        RestoreFrozenPerformancePage(phys);
 
-        current_preset_slot   = slot;
-        persist_slot_after_ms = now + kPersistSlotDelayMs;
-        slot_overlay_was_save = false;
-        slot_overlay_deadline.Arm(now, kSlotOverlayMs);
-        snapshot_flash_deadline.Arm(now, 180u);
-    } else if (pending_save_slot) {
-        pending_save_slot = false;
+        preset_mode.active        = true;
+        preset_mode.confirming    = false;
+        preset_mode.is_save       = false; /* Always default to Load. */
+        preset_mode.selected_slot = current_preset_slot;
 
-        presets.Save(current_preset_slot);
-        if (current_preset_slot != persisted_preset_slot)
-            PersistCurrentSlotNow();
+        /* Arm K5 pot-catch safely at the currently loaded slot. */
+        preset_mode.k5_pot = PotState{};
+        preset_mode.k5_pot.stored =
+            static_cast<float>(preset_mode.selected_slot) /
+            static_cast<float>(kNumPresetSlots - 1u);
+        InitCatch(preset_mode.k5_pot, phys[kPotBottomLeft]);
 
-        slot_overlay_was_save = true;
-        slot_save_flash_deadline.Arm(now, kSaveConfirmFlashMs);
-        slot_overlay_deadline.Arm(now, kSlotOverlayMs);
-        snapshot_flash_deadline.Arm(now, 300u);
+        preset_mode.k5_ghost            = GhostTracker{};
+        preset_mode.k5_ghost.last_phys  = phys[kPotBottomLeft];
+        preset_mode.k5_ghost.was_caught = preset_mode.k5_pot.caught;
+
+        /* Safe K6 entry: stay in Load until K6 moves past deadband. */
+        preset_mode.k6_awake      = false;
+        preset_mode.k6_entry_phys = phys[kPotBottomRight];
+    }
+
+    /* 2. Run modal Preset Save/Load isolation, knob controls, and actions. */
+    if (preset_mode.active) {
+        /* Freeze all 6 synth knobs against pager.Update() having just run. */
+        RestoreFrozenPerformancePage(phys);
+
+        if (preset_mode.pending_cancel) {
+            preset_mode.pending_cancel = false;
+            preset_mode.active         = false;
+            preset_mode.confirming     = false;
+            pager.LockPage(preset_mode.saved_page, phys);
+        } else if (preset_mode.confirming) {
+            if (!preset_mode.confirm_deadline.Active(now)) {
+                preset_mode.active     = false;
+                preset_mode.confirming = false;
+                pager.LockPage(preset_mode.saved_page, phys);
+            }
+        } else {
+            /* K5 (kPotBottomLeft): slot selection with pot catch + hysteresis.
+             */
+            UpdateCatch(preset_mode.k5_pot, phys[kPotBottomLeft], now);
+            if (preset_mode.k5_pot.caught) {
+                const float pos =
+                    std::clamp(preset_mode.k5_pot.stored, 0.0f, 1.0f) *
+                    static_cast<float>(kNumPresetSlots - 1u);
+                while (preset_mode.selected_slot + 1u < kNumPresetSlots &&
+                       pos >= static_cast<float>(preset_mode.selected_slot) +
+                                  0.5f + kK5SlotHysteresis) {
+                    ++preset_mode.selected_slot;
+                }
+                while (preset_mode.selected_slot > 0u &&
+                       pos <= static_cast<float>(preset_mode.selected_slot) -
+                                  0.5f - kK5SlotHysteresis) {
+                    --preset_mode.selected_slot;
+                }
+            }
+
+            /* K6 (kPotBottomRight): left = Save, right = Load (with safe-entry
+             * deadband and 4% center hysteresis). */
+            const float k6_phys = phys[kPotBottomRight];
+            if (!preset_mode.k6_awake &&
+                std::fabs(k6_phys - preset_mode.k6_entry_phys) >
+                    kPresetEntryMoveEps) {
+                preset_mode.k6_awake = true;
+            }
+            if (preset_mode.k6_awake) {
+                if (k6_phys <= kK6SaveThreshold)
+                    preset_mode.is_save = true;
+                else if (k6_phys >= kK6LoadThreshold)
+                    preset_mode.is_save = false;
+            }
+
+            /* Execute long-press Load or Save commit. */
+            if (preset_mode.pending_commit) {
+                preset_mode.pending_commit = false;
+                const uint8_t slot         = preset_mode.selected_slot;
+                preset_mode.committed_slot = slot;
+                preset_mode.committed_save = preset_mode.is_save;
+
+                if (preset_mode.is_save) {
+                    presets.Save(slot);
+                    current_preset_slot = slot;
+                    PersistCurrentSlotNow();
+                } else {
+                    if (!presets.Load(slot))
+                        ApplyFactorySnapshot(slot, phys);
+                    current_preset_slot   = slot;
+                    persist_slot_after_ms = now + kPersistSlotDelayMs;
+
+                    /* Snapshot newly loaded values so they stay frozen during
+                     * the confirmation flash. */
+                    preset_mode.saved_page = pager.ActivePage();
+                    for (uint8_t p = 0u; p < kNumPots; ++p) {
+                        preset_mode.saved_stored[p] =
+                            pager.Stored(preset_mode.saved_page, p);
+                    }
+                    pager.LockPage(preset_mode.saved_page, phys);
+                }
+
+                preset_mode.confirming = true;
+                preset_mode.confirm_deadline.Arm(now, kPresetConfirmFlashMs);
+            }
+        }
     }
 
     /* Debounced persistence of the active slot after browsing settles. */
@@ -771,11 +948,11 @@ static void UpdateParams() {
     }
 
     /* Only allow a channel's RnD seeds to reroll when we are actively on the
-     * RnD page and that pot is both caught and awake from genuine user motion
-     * (InitCatch sets awake = false on page switch / preset load even when a
-     * pot snaps within ±kCatchTolerance). */
+     * RnD page (never during Save/Load mode) and that pot is both caught and
+     * awake from genuine user motion (InitCatch sets awake = false on page
+     * switch / preset load even when a pot snaps within ±kCatchTolerance). */
     uint8_t allow_reseed_mask = 0u;
-    if (pager.ActivePage() == kPageRnd) {
+    if (!preset_mode.active && pager.ActivePage() == kPageRnd) {
         for (uint8_t ch = 0u; ch < paradox_dsp::kNumChannels; ++ch) {
             const PotState ps = pager.State(kPageRnd, kWhoRndKnobs[ch]->Pot());
             if (ps.caught && ps.awake)
@@ -810,6 +987,13 @@ static void UpdateParams() {
     });
 
     paradox_dsp::UpdateControlRate();
+
+    /* Capture latest clean performance-page stored values for modal freeze. */
+    if (!preset_mode.active) {
+        last_perf_page = pager.ActivePage();
+        for (uint8_t p = 0u; p < kNumPots; ++p)
+            last_perf_stored[p] = pager.Stored(last_perf_page, p);
+    }
 }
 
 static void RenderPresetUi(uint32_t t_ms) {
@@ -829,18 +1013,194 @@ static void RenderPresetUi(uint32_t t_ms) {
     if (settings.IsActive())
         return;
 
-    /* 0. B1, B2 & B3 indicator LEDs + live Shared Mod Bus feedback:
+    constexpr LedPanel::Rgb kLedOff = {0u, 0u, 0u};
+
+    /* ── A. B3 Modal Preset Save/Load Overlay ───────────────────────────── */
+    if (preset_mode.active) {
+        hw.leds.Clear();
+
+        const ArcGeometry &geo = hw.Arc();
+        const bool show_save   = preset_mode.confirming
+                                     ? preset_mode.committed_save
+                                     : preset_mode.is_save;
+        const LedPanel::Rgb action_color =
+            show_save ? paradox_palette::kPresetSaveColor
+                      : paradox_palette::kPresetLoadColor;
+
+        float hold_prog = 0.0f;
+        if (!preset_mode.confirming && preset_mode.b3_hold_active &&
+            TimeReached(t_ms, preset_mode.b3_press_start_ms)) {
+            const uint32_t hold_target =
+                preset_mode.is_save ? kPresetSaveHoldMs : kPresetLoadHoldMs;
+            hold_prog = std::clamp(
+                static_cast<float>(t_ms - preset_mode.b3_press_start_ms) /
+                    static_cast<float>(hold_target),
+                0.0f, 1.0f);
+        }
+
+        const float overlap_pulse =
+            FieldEval(FieldPulse(1200u), 0u, t_ms, -1.0f);
+
+        /* 1. K1-K4: 16-slot visual grid (4 segments per knob on 13-LED arc). */
+        for (uint8_t pot = 0u; pot < 4u; ++pot) {
+            RingFrame f;
+            f.Begin(geo);
+            for (uint8_t seg = 0u; seg < 4u; ++seg) {
+                const uint8_t slot = static_cast<uint8_t>(pot * 4u + seg);
+                LedPanel::Rgb c    = paradox_palette::kPresetSlotDim;
+
+                if (preset_mode.confirming &&
+                    slot == preset_mode.committed_slot) {
+                    c = paradox_palette::kPresetConfirmFlash;
+                } else if (slot == preset_mode.selected_slot &&
+                           slot == current_preset_slot) {
+                    c = LedPanel::Mix(paradox_palette::kPresetSlotLoaded,
+                                      action_color, overlap_pulse);
+                } else if (slot == preset_mode.selected_slot) {
+                    c = action_color;
+                } else if (slot == current_preset_slot) {
+                    c = paradox_palette::kPresetSlotLoaded;
+                }
+
+                if (!preset_mode.confirming && hold_prog > 0.0f &&
+                    slot == preset_mode.selected_slot) {
+                    c = LedPanel::Mix(c, paradox_palette::kPresetConfirmFlash,
+                                      hold_prog * 0.75f);
+                }
+
+                for (uint8_t k = kSlotSegBounds[seg][0];
+                     k <= kSlotSegBounds[seg][1] && k < f.NumLeds(); ++k) {
+                    f.Set(k, c);
+                }
+            }
+            f.Emit(hw.leds, pot);
+        }
+
+        /* 2. K5 (kPotBottomLeft): smoothstep slot pip + Page-1-style pot catch
+         *    (BottomPip lit when caught; dim turning ghost pip when uncaught).
+         */
+        {
+            RingFrame f;
+            f.Begin(geo);
+            const uint8_t n = f.NumLeds();
+            if (n > 1u) {
+                const LedPanel::Rgb pip_color =
+                    preset_mode.confirming ? paradox_palette::kPresetConfirmFlash
+                                           : action_color;
+                const float pos_norm =
+                    preset_mode.k5_pot.caught
+                        ? std::clamp(preset_mode.k5_pot.stored, 0.0f, 1.0f)
+                        : (static_cast<float>(preset_mode.selected_slot) /
+                           static_cast<float>(kNumPresetSlots - 1u));
+                const float   center_f = pos_norm * static_cast<float>(n - 1u);
+                const uint8_t k0 =
+                    std::min<uint8_t>(static_cast<uint8_t>(center_f), n - 1u);
+                const uint8_t k1 =
+                    std::min<uint8_t>(static_cast<uint8_t>(k0 + 1u), n - 1u);
+                const float frac =
+                    std::clamp(center_f - static_cast<float>(k0), 0.0f, 1.0f);
+                const float w1 =
+                    (k1 != k0) ? (frac * frac * (3.0f - 2.0f * frac)) : 0.0f;
+                const float w0 = 1.0f - w1;
+                if (w0 > 0.0f)
+                    f.Add(k0, pip_color, w0);
+                if (w1 > 0.0f)
+                    f.Add(k1, pip_color, w1);
+
+                const float   phys = loop.Phys()[kPotBottomLeft];
+                GhostTracker &gt   = preset_mode.k5_ghost;
+                if (!preset_mode.k5_pot.caught) {
+                    if (std::fabs(phys - gt.last_phys) > kGhostMoveEps) {
+                        gt.last_phys = phys;
+                        gt.show_deadline.Arm(t_ms, kGhostHoldMs);
+                    }
+                } else {
+                    gt.last_phys = phys;
+                    gt.show_deadline.Clear();
+                }
+                gt.was_caught = preset_mode.k5_pot.caught;
+
+                if (preset_mode.k5_pot.caught) {
+                    PipDesc bottom_desc;
+                    bottom_desc.color = pip_color;
+                    f.Pip(Region::BottomPip, bottom_desc, 0.0f, 1.0f);
+                } else if (gt.show_deadline.Active(t_ms)) {
+                    const float fade = std::min(
+                        1.0f,
+                        static_cast<float>(gt.show_deadline.Remaining(t_ms)) /
+                            static_cast<float>(kGhostFadeMs));
+                    PipDesc ghost_desc;
+                    ghost_desc.color   = paradox_palette::kGhostPip;
+                    ghost_desc.smooth  = true;
+                    ghost_desc.compose = PipCompose::Add;
+                    f.Pip(Region::Full, ghost_desc, phys, 0.45f * fade);
+                }
+            }
+            f.Emit(hw.leds, kPotBottomLeft);
+        }
+
+        /* 3. K6 (kPotBottomRight): dim half-arc halo (left = Save, right = Load).
+         */
+        {
+            RingFrame f;
+            f.Begin(geo);
+            const uint8_t n = f.NumLeds();
+            if (n >= 13u) {
+                const LedPanel::Rgb halo_color =
+                    preset_mode.confirming
+                        ? LedPanel::Mix(action_color,
+                                        paradox_palette::kPresetConfirmFlash,
+                                        0.55f)
+                        : action_color;
+                const float main_gain = preset_mode.confirming ? 0.42f : 0.28f;
+                const float noon_gain = preset_mode.confirming ? 0.20f : 0.12f;
+
+                if (show_save) {
+                    for (uint8_t k = 0u; k <= 5u; ++k)
+                        f.Add(k, halo_color, main_gain);
+                    f.Add(6u, halo_color, noon_gain);
+                } else {
+                    f.Add(6u, halo_color, noon_gain);
+                    for (uint8_t k = 7u; k <= 12u; ++k)
+                        f.Add(k, halo_color, main_gain);
+                }
+            }
+            f.Emit(hw.leds, kPotBottomRight);
+        }
+
+        /* 4. B3 indicator LED (Top = Save, Bottom = Load; B1 & B2 off). */
+        LedPanel::Rgb b3_color = action_color;
+        if (preset_mode.confirming) {
+            b3_color = paradox_palette::kPresetConfirmFlash;
+        } else if (hold_prog > 0.0f) {
+            b3_color = LedPanel::Scale(
+                LedPanel::Mix(action_color,
+                              paradox_palette::kPresetConfirmFlash,
+                              hold_prog * 0.85f),
+                0.45f + 0.55f * hold_prog);
+        }
+
+        if (show_save) {
+            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top, b3_color);
+            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Bottom, kLedOff);
+        } else {
+            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top, kLedOff);
+            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Bottom, b3_color);
+        }
+        return;
+    }
+
+    /* ── B. Performance Mode Button LEDs ──────────────────────────────────
      *    - B1 (single active LED): Top LED in VaR color on Page 1 ("who is"),
      *      Bottom LED in Electric Violet on Page 2 ("here?").
-     *    - B3 (single active LED on Page 1): Top LED in VaR color on VaR layer,
+     *    - B2 (single active LED on Page 1): Top LED in VaR color on VaR layer,
      *      Bottom LED in RnD color on RnD layer (off on Page 2).
-     *    - On Page 1, B1 & B3 dim/shimmer with the live Shared Mod Bus (steady
+     *    - On Page 1, B1 & B2 dim/shimmer with the live Shared Mod Bus (steady
      *      at 100% when M> is silent).
-     *    - On both Page 1 & Page 2, B2 illuminates inversely in white
-     *      (0% -> 100%) in response to the live Shared Mod Bus. */
-    constexpr LedPanel::Rgb kLedOff   = {0u, 0u, 0u};
-    const float             mod_level = paradox_dsp::GetModBusLevel();
-    const float             mod_wave =
+     *    - B3 (Preset Save/Load trigger) remains completely off in Performance
+     *      Mode. */
+    const float mod_level = paradox_dsp::GetModBusLevel();
+    const float mod_wave =
         (mod_level > 0.002f) ? paradox_dsp::GetModBusWave() : 0.0f;
     const FieldDesc shimmer = FieldShimmer(55u);
 
@@ -854,7 +1214,6 @@ static void RenderPresetUi(uint32_t t_ms) {
     };
 
     const float   g_top       = mod_gain(0u, true);
-    float         g_bot       = mod_gain(3u, false);
     const uint8_t active_page = pager.ActivePage();
 
     if (active_page == kPageVar || active_page == kPageRnd) {
@@ -863,78 +1222,29 @@ static void RenderPresetUi(uint32_t t_ms) {
                           LedPanel::Scale(paradox_palette::kVarColor, g_top));
         hw.leds.SetButton(kButtonB1, LedPanel::ButtonLed::Bottom, kLedOff);
 
-        /* B3: 2-layer indicator (Top = VaR, Bottom = RnD; one LED at a time). */
+        /* B2: 2-layer indicator (Top = VaR, Bottom = RnD; one LED at a time). */
         if (active_page == kPageVar) {
-            g_bot = mod_gain(2u, true);
-            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top,
-                              LedPanel::Scale(paradox_palette::kVarColor, g_bot));
-            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Bottom, kLedOff);
+            const float g_b2 = mod_gain(2u, true);
+            hw.leds.SetButton(kButtonB2, LedPanel::ButtonLed::Top,
+                              LedPanel::Scale(paradox_palette::kVarColor, g_b2));
+            hw.leds.SetButton(kButtonB2, LedPanel::ButtonLed::Bottom, kLedOff);
         } else {
-            hw.leds.SetButton(kButtonB3, LedPanel::ButtonLed::Top, kLedOff);
+            const float g_b2 = mod_gain(3u, false);
+            hw.leds.SetButton(kButtonB2, LedPanel::ButtonLed::Top, kLedOff);
             hw.leds.SetButton(
-                kButtonB3, LedPanel::ButtonLed::Bottom,
-                LedPanel::Scale(paradox_palette::kPageRndIndicator, g_bot));
+                kButtonB2, LedPanel::ButtonLed::Bottom,
+                LedPanel::Scale(paradox_palette::kPageRndIndicator, g_b2));
         }
     } else {
-        /* Page 2 ("here?"): B1 Top off, Bottom LED in Electric Violet. */
+        /* Page 2 ("here?"): B1 Bottom = Electric Violet, B2 off. */
         hw.leds.SetButton(kButtonB1, LedPanel::ButtonLed::Top, kLedOff);
         hw.leds.SetButton(kButtonB1, LedPanel::ButtonLed::Bottom,
                           paradox_palette::kPageReverbIndicator);
+        hw.leds.SetButtonPair(kButtonB2, kLedOff);
     }
 
-    /* B2 inverse feedback: illuminates in white on both Page 1 & Page 2. */
-    const float inv_top = std::clamp((1.0f - g_top) / 0.80f, 0.0f, 1.0f);
-    const float inv_bot = std::clamp((1.0f - g_bot) / 0.80f, 0.0f, 1.0f);
-    const LedPanel::Rgb b2_top_c =
-        LedPanel::Scale(paradox_palette::kModBusGlow, inv_top);
-    const LedPanel::Rgb b2_bot_c =
-        LedPanel::Scale(paradox_palette::kModBusGlow, inv_bot);
-
-    /* 1. B2 hold charge-up preview (before 1.5 s save commit). */
-    const bool b2_held = hw.buttons[kButtonB2].Pressed() &&
-                         !b2_chord_poisoned && !hw.buttons[kButtonB3].Pressed();
-    if (b2_held && !slot_overlay_was_save &&
-        TimeReached(t_ms, b2_press_start_ms)) {
-        const uint32_t held = t_ms - b2_press_start_ms;
-        if (held >= kB2HoldVisualStartMs && held < kB2SaveHoldMs) {
-            const float prog = std::clamp(
-                static_cast<float>(held - kB2HoldVisualStartMs) /
-                    static_cast<float>(kB2SaveHoldMs - kB2HoldVisualStartMs),
-                0.0f, 1.0f);
-            const LedPanel::Rgb seg_c = LedPanel::Scale(
-                LedPanel::Mix(paradox_palette::kSnapshotFlash,
-                              paradox_palette::kPresetSaveHold, prog),
-                0.40f + 0.60f * prog);
-            DrawSlotSegment(current_preset_slot, seg_c);
-            hw.leds.SetButtonPair(
-                kButtonB2,
-                LedPanel::Scale(paradox_palette::kPresetSaveHold, prog));
-            return;
-        }
-    }
-
-    /* 2. 1-second segmented slot overlay on K1-K6 after B2 load or save. */
-    if (slot_overlay_deadline.Active(t_ms)) {
-        const LedPanel::Rgb seg_c =
-            (slot_overlay_was_save && slot_save_flash_deadline.Active(t_ms))
-                ? paradox_palette::kPresetSaveDone
-                : paradox_palette::kSnapshotFlash;
-        DrawSlotSegment(current_preset_slot, seg_c);
-    } else {
-        slot_overlay_was_save = false;
-    }
-
-    /* 3. B2 button LED: brief flash on preset load/save, otherwise white
-     *    inverse Shared Mod Bus feedback on Page 1 & Page 2 (off when M> is silent). */
-    if (snapshot_flash_deadline.Active(t_ms)) {
-        const LedPanel::Rgb b2_c = slot_overlay_was_save
-                                       ? paradox_palette::kPresetSaveDone
-                                       : paradox_palette::kSnapshotFlash;
-        hw.leds.SetButtonPair(kButtonB2, b2_c);
-    } else {
-        hw.leds.SetButton(kButtonB2, LedPanel::ButtonLed::Top, b2_top_c);
-        hw.leds.SetButton(kButtonB2, LedPanel::ButtonLed::Bottom, b2_bot_c);
-    }
+    /* B3 stays dark in Performance Mode. */
+    hw.leds.SetButtonPair(kButtonB3, kLedOff);
 }
 
 int main() {
@@ -951,27 +1261,23 @@ int main() {
     pager.SetPageColor(kPageRnd, paradox_palette::kPageRndIndicator);
     pager.SetPageColor(kPageReverb, paradox_palette::kPageReverbIndicator);
 
-    /* Register B2 globally across all pages for 16-slot preset cycle / save. */
-    buttons.Global(preset_button);
-
     /* HostLink panel metadata & fast mirror/edit path for
      * hermeticmodular.com/program. */
     host.Jacks(j_in_l, j_in_r, j_cv_a, j_cv_p, j_cv_rm, j_cv_fm, j_cv_m,
                j_cv_del, j_out_l, j_out_r)
-        .Buttons(host_btn_b1, preset_button, host_btn_b3)
+        .Buttons(host_btn_b1, host_btn_b2, preset_button)
         .Fast(pager, settings, who_seeds);
 
     /* Attach all surfaces and pages to ControlLoop before BootLoad(). */
     loop.Use(pager)
         .Use(locks)
-        .Use(buttons)
         .Use(settings)
         .Use(cv_matrix)
         .Use(host)
         .Use(page_var)
         .Use(page_rnd)
         .Use(page_reverb)
-        .OnPoll(PollB2Chord)
+        .OnPoll(PollB3PresetMode)
         .OnFrame(UpdateParams)
         .OnRender(RenderPresetUi);
 
@@ -988,7 +1294,7 @@ int main() {
     cv_matrix.Jack(4).To(p1_m_var);
     cv_matrix.Jack(5).To(p1_del_var);
 
-    /* Settings UI opt-in (keeps standard Settings preset gesture alongside B2).
+    /* Settings UI opt-in (keeps standard Settings preset gesture alongside B3).
      */
     settings.UseBrightness();
     settings_preset_ui = &settings.UsePresets(presets);
@@ -1016,7 +1322,7 @@ int main() {
             preset_name.Set(paradox_dsp::kFactorySnapshots[slot].name);
 
             hw.leds.Clear();
-            DrawSlotSegment(slot, paradox_palette::kSnapshotFlash);
+            DrawSlotSegment(slot, paradox_palette::kPresetLoadColor);
             hw.leds.Show();
 
             presets.Save(slot);

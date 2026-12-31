@@ -139,6 +139,15 @@ Connect the Alchemy Lab front-panel USB-C port, then flash via one of:
   ```
 - **Browser:** Upload `build/paradox.bin` with the [Hermetic Modular Web Programmer](https://hermeticmodular.com/program).
 
+## Releases
+
+Releases are automated via [release-please](.github/workflows/release-please.yml) using [Conventional Commits](https://www.conventionalcommits.org/) on `main`:
+
+1. **Commit with prefixes** such as `feat:` (bumps minor pre-1.0), `fix:`, or `refactor:` (bumps patch).
+2. **Merge the release PR:** `release-please` maintains an open PR that updates `version.txt`, `.release-please-manifest.json`, and `CHANGELOG.md`. Merging that PR creates the `vX.Y.Z` git tag and GitHub Release.
+3. **Automatic firmware artifacts:** On release creation, the `build-release` job checks out the tag (with submodules), builds the firmware, and attaches `paradox-vX.Y.Z.bin`, `paradox-vX.Y.Z.elf`, and `SHA256SUMS.txt` to the release. Each binary stamps `version.txt` (`PARADOX_VERSION`) and the short commit hash (`PARADOX_GIT_HASH`) into HostLink.
+4. **Manual backfill / rebuild:** To attach or rebuild artifacts for an existing release tag, run **Actions → Release → Run workflow** and enter the tag (e.g., `v0.2.1`).
+
 ## License
 
 MIT — see [LICENSE](LICENSE). `alchemy-sdk` and `libDaisy` are independently MIT-licensed by their respective authors.

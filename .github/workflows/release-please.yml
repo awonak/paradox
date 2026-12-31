@@ -75,10 +75,23 @@ jobs:
         with:
           release: '13.2.Rel1'
 
-      - name: Build
+      - name: Resolve libDaisy commit for cache key
         run: |
-          make libdaisy -j"$(nproc)"
-          make -j"$(nproc)"
+          echo "LIBDAISY_SHA=$(git -C lib/alchemy-sdk/vendor/libDaisy rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Cache libDaisy static library
+        id: cache-libdaisy
+        uses: actions/cache@v4
+        with:
+          path: lib/alchemy-sdk/vendor/libDaisy/build/libdaisy.a
+          key: libdaisy-13.2.Rel1-${{ env.LIBDAISY_SHA }}
+
+      - name: Build libDaisy
+        if: steps.cache-libdaisy.outputs.cache-hit != 'true'
+        run: make libdaisy -j"$(nproc)"
+
+      - name: Build firmware
+        run: make -j"$(nproc)"
 
       - name: Attach firmware to the release
         run: |

@@ -90,8 +90,7 @@ flowchart LR
 │   ├── paradox_palette.h    LED color palette definitions
 │   └── paradox_snapshots.h  16 default factory presets
 └── lib/
-    ├── alchemy-sdk/         Alchemy framework & V2 board support (submodule)
-    └── libDaisy/            Electrosmith Daisy library (submodule)
+    └── alchemy-sdk/         Alchemy framework, V2 BSP & vendored libDaisy (submodule)
 ```
 
 ## Requirements

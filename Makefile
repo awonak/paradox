@@ -2,7 +2,7 @@
 # paradox — Daisy-bootloader firmware for Hermetic Modular Alchemy Lab (V2)
 #
 # Standard Daisy workflow (libDaisy core Makefile underneath):
-#   make libdaisy       — build lib/libDaisy once after cloning
+#   make libdaisy       — build vendored libDaisy once after cloning
 #   make                — build firmware
 #   make program-dfu    — flash over USB (module in DFU mode first; see README)
 #   make clean          — remove the build tree
@@ -11,7 +11,7 @@
 TARGET = paradox
 
 ALCHEMY_DIR  = lib/alchemy-sdk
-LIBDAISY_DIR = lib/libDaisy
+LIBDAISY_DIR = $(ALCHEMY_DIR)/vendor/libDaisy
 
 # ── App sources — yours to edit ─────────────────────────────────────────────
 CPP_SOURCES = \

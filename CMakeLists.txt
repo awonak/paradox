@@ -17,20 +17,22 @@ include_directories(
     lib/alchemy-sdk/hardware/alchemy-lab/v2/include
 )
 
+set(LIBDAISY_DIR lib/alchemy-sdk/vendor/libDaisy)
+
 # Include directories from libDaisy (Required for IDE symbol resolution)
 include_directories(
-    lib/libDaisy/src
-    lib/libDaisy/src/sys
-    lib/libDaisy/Drivers/CMSIS_5/CMSIS/Core/Include
-    lib/libDaisy/Drivers/CMSIS-DSP/Include
-    lib/libDaisy/Drivers/CMSIS-Device/ST/STM32H7xx/Include
-    lib/libDaisy/Drivers/STM32H7xx_HAL_Driver/Inc
-    lib/libDaisy/Middlewares/ST/STM32_USB_Device_Library/Core/Inc
-    lib/libDaisy/Middlewares/ST/STM32_USB_Host_Library/Core/Inc
-    lib/libDaisy/Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc
-    lib/libDaisy/Middlewares/ST/STM32_USB_Host_Library/Class/MIDI/Inc
-    lib/libDaisy/core
-    lib/libDaisy/Middlewares/Third_Party/FatFs/src
+    ${LIBDAISY_DIR}/src
+    ${LIBDAISY_DIR}/src/sys
+    ${LIBDAISY_DIR}/Drivers/CMSIS_5/CMSIS/Core/Include
+    ${LIBDAISY_DIR}/Drivers/CMSIS-DSP/Include
+    ${LIBDAISY_DIR}/Drivers/CMSIS-Device/ST/STM32H7xx/Include
+    ${LIBDAISY_DIR}/Drivers/STM32H7xx_HAL_Driver/Inc
+    ${LIBDAISY_DIR}/Middlewares/ST/STM32_USB_Device_Library/Core/Inc
+    ${LIBDAISY_DIR}/Middlewares/ST/STM32_USB_Host_Library/Core/Inc
+    ${LIBDAISY_DIR}/Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc
+    ${LIBDAISY_DIR}/Middlewares/ST/STM32_USB_Host_Library/Class/MIDI/Inc
+    ${LIBDAISY_DIR}/core
+    ${LIBDAISY_DIR}/Middlewares/Third_Party/FatFs/src
 )
 
 # Gather source files
@@ -47,6 +49,6 @@ add_executable(paradox
 
 # If we are actually building via CMake (instead of make), link libDaisy
 if(CMAKE_CROSSCOMPILING)
-    add_subdirectory(lib/libDaisy EXCLUDE_FROM_ALL)
+    add_subdirectory(${LIBDAISY_DIR} EXCLUDE_FROM_ALL)
     target_link_libraries(paradox PRIVATE daisy)
 endif()

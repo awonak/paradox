@@ -144,8 +144,9 @@ Releases are automated via [release-please](.github/workflows/release-please.yml
 
 1. **Commit with prefixes** such as `feat:` (bumps minor pre-1.0), `fix:`, or `refactor:` (bumps patch).
 2. **Merge the release PR:** `release-please` maintains an open PR that updates `version.txt`, `.release-please-manifest.json`, and `CHANGELOG.md`. Merging that PR creates the `vX.Y.Z` git tag and GitHub Release.
-3. **Automatic firmware artifacts:** On release creation, the `build-release` job checks out the tag (with submodules), builds the firmware, and attaches `paradox-vX.Y.Z.bin`, `paradox-vX.Y.Z.elf`, and `SHA256SUMS.txt` to the release. Each binary stamps `version.txt` (`PARADOX_VERSION`) and the short commit hash (`PARADOX_GIT_HASH`) into HostLink.
-4. **Manual backfill / rebuild:** To attach or rebuild artifacts for an existing release tag, run **Actions → Release → Run workflow** and enter the tag (e.g., `v0.2.1`).
+3. **Automatic firmware artifacts:** On release creation, the `build-release` job checks out the tag (with submodules), builds the firmware, and attaches `paradox-vX.Y.Z.bin`, `paradox-vX.Y.Z.elf`, `paradox-vX.Y.Z.descriptor.json` (stamped from `paradox.descriptor.json`), and `SHA256SUMS.txt` to the release. Each binary stamps `version.txt` (`PARADOX_VERSION`) and the short commit hash (`PARADOX_GIT_HASH`) into HostLink.
+4. **Updating the HostLink descriptor:** With the flashed module connected over front-panel USB-C (and any WebSerial tabs closed), run `make descriptor` to write `paradox-<tag|git_hash>.descriptor.json` (or `make descriptor DESCRIPTOR_OUT=paradox.descriptor.json` to update the repo-root descriptor directly).
+5. **Manual backfill / rebuild:** To attach or rebuild artifacts for an existing release tag, run **Actions → Release → Run workflow** and enter the tag (e.g., `v0.3.0`).
 
 ## License
 

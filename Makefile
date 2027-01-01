@@ -5,6 +5,7 @@
 #   make libdaisy       — build vendored libDaisy once after cloning
 #   make                — build firmware
 #   make program-dfu    — flash over USB (module in DFU mode first; see README)
+#   make descriptor     — dump HostLink descriptor from connected module
 #   make clean          — remove the build tree
 # =============================================================================
 
@@ -48,7 +49,7 @@ CPP_STANDARD = -std=gnu++17
 SYSTEM_FILES_DIR = $(LIBDAISY_DIR)/core
 include $(SYSTEM_FILES_DIR)/Makefile
 
-.PHONY: libdaisy program-live
+.PHONY: libdaisy program-live descriptor
 libdaisy:
 	$(MAKE) -C $(LIBDAISY_DIR)
 
@@ -58,3 +59,14 @@ USBPID ?= df11
 program-live: all
 	node $(ALCHEMY_DIR)/tools/hostlink-cli/hostlink.mjs reboot bootloader
 	dfu-util -w -a 0 -s $(FLASH_ADDRESS):leave -D $(BUILD_DIR)/$(TARGET_BIN) -d ,0483:$(USBPID)
+
+# ── Dump HostLink descriptor from a connected module ────────────────────────
+# Uses the exact git tag when checked out on a release tag, otherwise the short
+# commit hash (override with DESCRIPTOR_OUT=paradox.descriptor.json if needed).
+DESCRIPTOR_REF := $(shell git describe --tags --exact-match 2>/dev/null || git rev-parse --short=7 HEAD 2>/dev/null || echo dev)
+DESCRIPTOR_OUT ?= $(TARGET)-$(DESCRIPTOR_REF).descriptor.json
+
+descriptor:
+	node $(ALCHEMY_DIR)/tools/hostlink-cli/hostlink.mjs descriptor > $(DESCRIPTOR_OUT).tmp && \
+	jq . $(DESCRIPTOR_OUT).tmp > $(DESCRIPTOR_OUT); \
+	status=$$?; rm -f $(DESCRIPTOR_OUT).tmp; exit $$status

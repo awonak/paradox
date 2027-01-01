@@ -1,7 +1,7 @@
 # release-please keeps a "release PR" open that bumps version.txt and
 # CHANGELOG.md from Conventional Commit messages (feat:, fix:, ...). Merging
 # that PR tags the release; the build-release job then builds the firmware at
-# that tag and attaches paradox-vX.Y.Z.bin (+ .elf, SHA256SUMS.txt).
+# that tag and attaches paradox-vX.Y.Z.bin (+ .elf, .descriptor.json, SHA256SUMS.txt).
 #
 # To (re)build an existing release by hand, e.g. to backfill a release that
 # has no .bin: Actions -> Release -> Run workflow -> tag: v0.2.1
@@ -98,6 +98,12 @@ jobs:
           mkdir -p dist
           cp build/paradox.bin "dist/paradox-${TAG}.bin"
           cp build/paradox.elf "dist/paradox-${TAG}.elf"
+          if [ -f paradox.descriptor.json ]; then
+            GIT_SHA=$(git rev-parse --short=7 HEAD)
+            jq --arg fw "${TAG#v}" --arg git "$GIT_SHA" \
+              '.module.fw = $fw | .module.git = $git' \
+              paradox.descriptor.json > "dist/paradox-${TAG}.descriptor.json"
+          fi
           (cd dist && sha256sum paradox-* > SHA256SUMS.txt)
           gh release upload "$TAG" dist/* --clobber
           echo "### Attached to ${TAG}" >> "$GITHUB_STEP_SUMMARY"

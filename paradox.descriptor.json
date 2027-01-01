@@ -1,0 +1,506 @@
+{
+  "dv": 1,
+  "module": {
+    "id": "paradox",
+    "name": "Paradox",
+    "fw": "0.2.1",
+    "git": "786b5d0",
+    "sdk": "0.13.0",
+    "board": "v2",
+    "demoVideo": "https://youtu.be/5DbC1WKTUyc"
+  },
+  "schemaHash": 1181940711,
+  "size": 17518,
+  "components": [
+    {
+      "id": "pager",
+      "kind": "pager",
+      "hash": 1346847796,
+      "size": 72,
+      "off": 0,
+      "pages": 3,
+      "pots": 6,
+      "pageNames": [
+        "who is (VaR)",
+        "who is (RnD)",
+        "here?"
+      ],
+      "pageColors": [
+        "#007498",
+        "#e81602",
+        "#8820ff"
+      ],
+      "pageHelp": [
+        "Triangle-folded phase offset (0..127) for the 8-voice `who is` parameters. Rises from 0 to peak value at noon (64), then mirror-folds back down toward 127.",
+        "",
+        ""
+      ],
+      "fields": [
+        {
+          "id": "who.a.var",
+          "name": "A",
+          "off": 0,
+          "type": "f32",
+          "page": 0,
+          "pot": 0,
+          "def": 0.3465,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.p.var",
+          "name": "P",
+          "off": 4,
+          "type": "f32",
+          "page": 0,
+          "pot": 1,
+          "def": 0.3622,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.rm.var",
+          "name": ">RM",
+          "off": 8,
+          "type": "f32",
+          "page": 0,
+          "pot": 2,
+          "def": 0.0079,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.fm.var",
+          "name": ">FM",
+          "off": 12,
+          "type": "f32",
+          "page": 0,
+          "pot": 3,
+          "def": 0,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.m.var",
+          "name": "M>",
+          "off": 16,
+          "type": "f32",
+          "page": 0,
+          "pot": 4,
+          "def": 0.1496,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.del.var",
+          "name": "DEL",
+          "off": 20,
+          "type": "f32",
+          "page": 0,
+          "pot": 5,
+          "def": 0.2677,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.a.rnd",
+          "name": "A RND",
+          "off": 24,
+          "type": "f32",
+          "page": 1,
+          "pot": 0,
+          "def": 0.6535,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.p.rnd",
+          "name": "P RND",
+          "off": 28,
+          "type": "f32",
+          "page": 1,
+          "pot": 1,
+          "def": 0.6142,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.rm.rnd",
+          "name": ">RM RND",
+          "off": 32,
+          "type": "f32",
+          "page": 1,
+          "pot": 2,
+          "def": 0.9764,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.fm.rnd",
+          "name": ">FM RND",
+          "off": 36,
+          "type": "f32",
+          "page": 1,
+          "pot": 3,
+          "def": 0.2598,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.m.rnd",
+          "name": "M> RND",
+          "off": 40,
+          "type": "f32",
+          "page": 1,
+          "pot": 4,
+          "def": 0.1811,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "who.del.rnd",
+          "name": "DEL RND",
+          "off": 44,
+          "type": "f32",
+          "page": 1,
+          "pot": 5,
+          "def": 0.7165,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "here.size",
+          "name": "SizE",
+          "off": 48,
+          "type": "f32",
+          "page": 2,
+          "pot": 0,
+          "def": 0.85,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 4
+          }
+        },
+        {
+          "id": "here.asym",
+          "name": "AsyM",
+          "off": 52,
+          "type": "f32",
+          "page": 2,
+          "pot": 1,
+          "def": 0.875,
+          "disp": {
+            "kind": "linear",
+            "lo": -4,
+            "hi": 4
+          }
+        },
+        {
+          "id": "here.decay",
+          "name": "Decay",
+          "off": 56,
+          "type": "f32",
+          "page": 2,
+          "pot": 2,
+          "def": 0.46,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 100
+          }
+        },
+        {
+          "id": "here.mix",
+          "name": "Mix",
+          "off": 60,
+          "type": "f32",
+          "page": 2,
+          "pot": 3,
+          "def": 0,
+          "disp": {
+            "kind": "norm"
+          }
+        },
+        {
+          "id": "here.hp",
+          "name": "HP",
+          "off": 64,
+          "type": "f32",
+          "page": 2,
+          "pot": 4,
+          "def": 0.2205,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 127
+          }
+        },
+        {
+          "id": "here.lp",
+          "name": "LP",
+          "off": 68,
+          "type": "f32",
+          "page": 2,
+          "pot": 5,
+          "def": 0.9846,
+          "disp": {
+            "kind": "linear",
+            "lo": 0,
+            "hi": 130
+          }
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "kind": "opaque",
+      "hash": 1240058271,
+      "size": 17406,
+      "off": 72,
+      "name": "Data 1"
+    },
+    {
+      "id": "settings",
+      "kind": "settings",
+      "hash": 3877935929,
+      "size": 4,
+      "off": 17478,
+      "gestures": [
+        {
+          "page": 0,
+          "pot": 2,
+          "name": "Preset Slot"
+        },
+        {
+          "page": 0,
+          "pot": 3,
+          "name": "Save / Load"
+        }
+      ],
+      "fields": [
+        {
+          "id": "s0.0",
+          "name": "Brightness",
+          "off": 0,
+          "page": 0,
+          "pot": 0,
+          "type": "f32",
+          "def": 0.2632,
+          "disp": {
+            "kind": "brightness",
+            "lo": 0.05,
+            "hi": 1
+          },
+          "help": "Global LED brightness control in safe ranges. Uses more power."
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "kind": "opaque",
+      "hash": 1465074737,
+      "size": 12,
+      "off": 17482,
+      "name": "Data 2"
+    },
+    {
+      "id": "name",
+      "kind": "name",
+      "hash": 1312902493,
+      "size": 24,
+      "off": 17494
+    }
+  ],
+  "buttons": [
+    {
+      "id": "b1",
+      "name": "Page / Lock",
+      "role": "modal",
+      "actions": [
+        {
+          "gesture": "tap",
+          "label": "Cycle who is / here?"
+        },
+        {
+          "gesture": "hold+knob",
+          "label": "Record / Clear Param Lock"
+        }
+      ],
+      "help": "Cycles between Page 1 (`who is`) and Page 2 (`here?`). Hold while moving a knob to record or clear a looping parameter lock."
+    },
+    {
+      "id": "b2",
+      "name": "VaR / RnD",
+      "role": "modal",
+      "actions": [
+        {
+          "gesture": "tap",
+          "label": "Toggle VaR / RnD layer"
+        },
+        {
+          "gesture": "hold+b3",
+          "label": "Open Settings"
+        }
+      ],
+      "help": "Latches Page 1 (`who is`) between the `VaR` center layer and the `RnD` bipolar spread & seed-reroll layer. Inactive on Page 2 (`here?`). Hold with B3 to open Settings."
+    },
+    {
+      "id": "b3",
+      "name": "Save / Load",
+      "role": "modal",
+      "actions": [
+        {
+          "gesture": "tap",
+          "label": "Enter / Cancel Preset Mode"
+        },
+        {
+          "gesture": "hold",
+          "label": "Commit Load (0.7 s) / Save (1.0 s)"
+        },
+        {
+          "gesture": "hold+b2",
+          "label": "Open Settings"
+        }
+      ],
+      "help": "Tap to enter or cancel 16-slot Preset Save/Load mode (K1-K4 show the 16 slots, K5 selects slot with pot catch, K6 selects Save [left] or Load [right]). Hold while in Preset mode to commit Load (0.7 s) or Save (1.0 s), or hold with B2 to open Settings."
+    }
+  ],
+  "jacks": [
+    {
+      "id": "J1",
+      "name": "Audio In L",
+      "short": "IN L",
+      "sig": "audio-in",
+      "help": "Left external audio input, mono-summed with In R and blended into the `here?` reverb via Mix.",
+      "see": [
+        "here.mix"
+      ]
+    },
+    {
+      "id": "J2",
+      "name": "Audio In R",
+      "short": "IN R",
+      "sig": "audio-in",
+      "help": "Right external audio input, mono-summed with In L and blended into the `here?` reverb via Mix.",
+      "see": [
+        "here.mix"
+      ]
+    },
+    {
+      "id": "J3",
+      "name": "A CV",
+      "short": "A",
+      "sig": "cv-bi",
+      "help": "Bipolar ±5 V CV modulating the `who is` Amplitude (`A`) VaR parameter.",
+      "see": [
+        "who.a.var"
+      ]
+    },
+    {
+      "id": "J4",
+      "name": "P CV",
+      "short": "P",
+      "sig": "cv-bi",
+      "help": "Bipolar ±5 V CV modulating the `who is` Pitch (`P`) VaR parameter.",
+      "see": [
+        "who.p.var"
+      ]
+    },
+    {
+      "id": "J5",
+      "name": ">RM CV",
+      "short": ">RM",
+      "sig": "cv-bi",
+      "help": "Bipolar ±5 V CV modulating the `who is` Ring Mod (`>RM`) VaR parameter.",
+      "see": [
+        "who.rm.var"
+      ]
+    },
+    {
+      "id": "J6",
+      "name": ">FM CV",
+      "short": ">FM",
+      "sig": "cv-bi",
+      "help": "Bipolar ±5 V CV modulating the `who is` FM Index (`>FM`) VaR parameter.",
+      "see": [
+        "who.fm.var"
+      ]
+    },
+    {
+      "id": "J7",
+      "name": "M> CV",
+      "short": "M>",
+      "sig": "cv-bi",
+      "help": "Bipolar ±5 V CV modulating the `who is` Mod Bus Send (`M>`) VaR parameter.",
+      "see": [
+        "who.m.var"
+      ]
+    },
+    {
+      "id": "J8",
+      "name": "DEL CV",
+      "short": "DEL",
+      "sig": "cv-bi",
+      "help": "Bipolar ±5 V CV modulating the `who is` Feedback Delay (`DEL`) VaR parameter.",
+      "see": [
+        "who.del.var"
+      ]
+    },
+    {
+      "id": "J9",
+      "name": "Audio Out L",
+      "short": "OUT L",
+      "sig": "audio-out",
+      "help": "Left stereo output from the `here?` cross-coupled comb reverb and per-voice AGC leveler."
+    },
+    {
+      "id": "J10",
+      "name": "Audio Out R",
+      "short": "OUT R",
+      "sig": "audio-out",
+      "help": "Right stereo output from the `here?` cross-coupled comb reverb and per-voice AGC leveler."
+    }
+  ],
+  "manual": {
+    "presets": {
+      "help": "Preset slots store the complete state of the module — every page, every setting marked as preset material, and everything else the firmware manages. Slot 0 is the boot slot: it loads automatically at power-up. Presets are saved and named from the web programmer, or from the panel using the module's preset gestures. Slots written by a different firmware version are flagged in the programmer and can be migrated with **Back up all**."
+    }
+  }
+}

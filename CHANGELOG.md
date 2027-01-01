@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/awonak/paradox/compare/v0.3.0...v0.4.0) (2027-01-01)
+
+
+### Features
+
+* add make descriptor target using HostLink CLI ([10d88e1](https://github.com/awonak/paradox/commit/10d88e1a165e0273bdaca72aceaa1ff85b06d78a))
+* add make descriptor target using HostLink CLI ([134caf1](https://github.com/awonak/paradox/commit/134caf1850eec032844aabd57a0a735cc3917d0d))
+
 ## [0.3.0](https://github.com/awonak/paradox/compare/v0.2.1...v0.3.0) (2027-01-01)
 
 
